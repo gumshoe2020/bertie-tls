@@ -574,3 +574,10 @@ rejects!(
     false,
     server().with(0, "").encode()
 );
+
+// RFC 8446:1997–2001 and table 2007–2052 illegal_parameter.
+rejects!(
+    sh_contains_supported_groups,
+    false,
+    server().with(10, "0002001d").encode()
+);
