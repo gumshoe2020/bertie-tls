@@ -525,3 +525,12 @@ rejects!(
     true,
     client().replace(51, "0004001d0000").encode()
 );
+
+// RFC 8446:2699 client_shares is a list of KeyShareEntry; 4739–4743 decode_error.
+rejects!(
+    ch_key_share_trailing_byte_after_entries,
+    true,
+    client()
+        .replace(51, &format!("0025001d0020{CLIENT_SHARE}00"))
+        .encode()
+);
