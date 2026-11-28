@@ -233,9 +233,16 @@ a record written by 1.12.3. (3) A failing ratchet prints its reason as the last 
 **formal-coverage v1.12.4 (2026-11-26).** Test scope follows `#[path]` module files and no longer trusts a
 bare `#[test]` that an import could shadow. These are measurement changes; bertie-tls's numbers are unchanged.
 
+**formal-coverage v1.13.0 (2026-11-26) and v1.13.1 (2026-11-28).** v1.13.0 adds an optional line-total
+receipt (`report --totals-json`) and a Nix build of it; bertie-tls does not use either yet. v1.13.1 changes
+only the CI action: a failing measurement shows its reason on the run page and in the job summary, and long
+log lines are shortened in the displayed log (full logs stay in the artifact). Neither changes measurement;
+both versions give main `de82880` the same numbers as v1.12.4 (4,158 proven-extracted, 251 tested, 159 trusted
+and 551 unverified first-party security runtime lines).
+
 ## Reproduction and pins
 
-- formal-coverage v1.12.4, public commit `04bfae9bdeef910980313061b8c8b425c1efb563`.
+- formal-coverage v1.13.1, public commit `9bc78bd0331fad8c90d7c390349527482cecd325`.
   All three shared CI actions pin this commit, which also pins the measurement tool.
 - ProVerif `2.05`, official source
   `https://bblanche.gitlabpages.inria.fr/proverif/proverif2.05.tar.gz`,
