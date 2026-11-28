@@ -588,3 +588,10 @@ rejects!(
     false,
     server().with(13, "00020804").encode()
 );
+
+// RFC 8446:1997–2001 and table 2007–2052 illegal_parameter.
+rejects!(
+    sh_contains_psk_key_exchange_modes,
+    false,
+    server().with(45, "0101").encode()
+);
