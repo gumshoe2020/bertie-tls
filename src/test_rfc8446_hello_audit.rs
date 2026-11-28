@@ -504,3 +504,10 @@ rejects!(ch_session_id_33_bytes, true, {
     p.session = vec![0x11; 33];
     p.encode()
 });
+
+// RFC 8446:1698 legacy_session_id_echo<0..32>; 4739–4743 decode_error.
+rejects!(sh_session_id_33_bytes, false, {
+    let mut p = server();
+    p.session = vec![0x11; 33];
+    p.encode()
+});
