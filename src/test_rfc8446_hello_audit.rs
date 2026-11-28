@@ -546,3 +546,10 @@ rejects!(
         )
         .encode()
 );
+
+// RFC 8446:5778–5790 missing_extension.
+rejects!(
+    ch_missing_signature_algorithms,
+    true,
+    client().without(13).encode()
+);
