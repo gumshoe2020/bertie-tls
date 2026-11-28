@@ -560,3 +560,10 @@ rejects!(
     true,
     client().without(10).encode()
 );
+
+// RFC 8446:1760–1762 process it as HelloRetryRequest.
+rejects!(sh_hello_retry_request_random, false, {
+    let mut p = server();
+    p.random = hex("cf21ad74e59a6111be1d8c021e65b891c2a211167abb8c5e079e09e2c8a8339c");
+    p.encode()
+});
