@@ -518,3 +518,10 @@ rejects!(
     true,
     client().replace(0, "0003000000").encode()
 );
+
+// RFC 8446:2674 key_exchange<1..2^16-1>; 4739–4743 decode_error.
+rejects!(
+    ch_key_share_empty_key_exchange,
+    true,
+    client().replace(51, "0004001d0000").encode()
+);
