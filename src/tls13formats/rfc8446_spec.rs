@@ -200,14 +200,34 @@ fn contains_version(data: &[u8], client: bool) -> bool {
 }
 
 fn has(h: &Hello, kind: usize) -> bool {
-    h.extensions.iter().any(|ext| ext.kind == kind)
+    let mut found = false;
+    let mut i = 0;
+    while i < h.extensions.len() {
+        hax_lib::loop_invariant!(i <= h.extensions.len());
+        hax_lib::loop_decreases!(h.extensions.len() - i);
+        let ext = &h.extensions[i];
+        if ext.kind == kind {
+            found = true;
+        }
+        i += 1;
+    }
+    found
 }
 
 // RFC 8446:5773–5776: the hello offers (CH) or selects (SH) TLS 1.3.
 fn tls13(h: &Hello) -> bool {
-    h.extensions
-        .iter()
-        .any(|ext| ext.kind == 43 && contains_version(&ext.data, h.client))
+    let mut found = false;
+    let mut i = 0;
+    while i < h.extensions.len() {
+        hax_lib::loop_invariant!(i <= h.extensions.len());
+        hax_lib::loop_decreases!(h.extensions.len() - i);
+        let ext = &h.extensions[i];
+        if ext.kind == 43 && contains_version(&ext.data, h.client) {
+            found = true;
+        }
+        i += 1;
+    }
+    found
 }
 
 // The enabled full TLS 1.3 handshake. Version negotiation with earlier
@@ -235,10 +255,18 @@ pub(crate) fn receiver_must_reject(h: &Hello) -> bool {
     }
     if !h.client {
         // RFC 8446:1760–1762: a server_hello with the HRR Random is an HRR.
-        return h.random.as_slice() == RETRY_RANDOM
-            || h.extensions
-                .iter()
-                .any(|ext| recognized_but_not_for_server_hello(ext.kind));
+        let mut reject = h.random.as_slice() == RETRY_RANDOM.as_slice();
+        let mut i = 0;
+        while i < h.extensions.len() {
+            hax_lib::loop_invariant!(i <= h.extensions.len());
+            hax_lib::loop_decreases!(h.extensions.len() - i);
+            let ext = &h.extensions[i];
+            if recognized_but_not_for_server_hello(ext.kind) {
+                reject = true;
+            }
+            i += 1;
+        }
+        return reject;
     }
     if !tls13(h) {
         return false;
@@ -253,14 +281,15 @@ pub(crate) fn receiver_must_reject(h: &Hello) -> bool {
 }
 
 fn unique_extension_types(h: &Hello) -> bool {
-    let mut seen = Vec::new();
-    for ext in &h.extensions {
-        if seen.contains(&ext.kind) {
-            return false;
+    let mut unique = true;
+    for i in 0..h.extensions.len() {
+        for j in 0..i {
+            if h.extensions[i].kind == h.extensions[j].kind {
+                unique = false;
+            }
         }
-        seen.push(ext.kind);
     }
-    true
+    unique
 }
 
 // Sender grammar: RFC 8446:1547,1696 (legacy_version 0x0303), 1700,1733
