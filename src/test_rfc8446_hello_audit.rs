@@ -553,3 +553,10 @@ rejects!(
     true,
     client().without(13).encode()
 );
+
+// RFC 8446:5778–5790 missing_extension.
+rejects!(
+    ch_missing_supported_groups,
+    true,
+    client().without(10).encode()
+);
