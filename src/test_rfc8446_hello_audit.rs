@@ -511,3 +511,10 @@ rejects!(sh_session_id_33_bytes, false, {
     p.session = vec![0x11; 33];
     p.encode()
 });
+
+// RFC 6066 §3 HostName<1..2^16-1>; RFC 8446:4739–4743 decode_error.
+rejects!(
+    ch_server_name_empty_host_name,
+    true,
+    client().replace(0, "0003000000").encode()
+);
