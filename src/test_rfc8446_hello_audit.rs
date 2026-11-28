@@ -497,3 +497,10 @@ fn accepted_variants_return_spec_fields() {
 // ---- Deviations: bertie accepts what RFC 8446 tells the receiver to reject ----
 // Each case below fails today. They are recorded in NOTES.md for a maintainer
 // decision; bertie is not changed in this phase (P3a design 4).
+
+// RFC 8446:1549 legacy_session_id<0..32>; 4739–4743 decode_error.
+rejects!(ch_session_id_33_bytes, true, {
+    let mut p = client();
+    p.session = vec![0x11; 33];
+    p.encode()
+});
