@@ -581,3 +581,10 @@ rejects!(
     false,
     server().with(10, "0002001d").encode()
 );
+
+// RFC 8446:1997–2001 and table 2007–2052 illegal_parameter.
+rejects!(
+    sh_contains_signature_algorithms,
+    false,
+    server().with(13, "00020804").encode()
+);
