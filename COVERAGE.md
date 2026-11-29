@@ -174,10 +174,10 @@ Supporting value contracts:
   `encode_length_u8`, `encode_length_u16`, `encode_length_u24`;
 - the length checks, `check_mem`, `Algorithms::check`.
 
-The coverage effect is recorded on `coverage-data` by CI. Kit v1.13.1 could not
-produce the recorded-floor verdict for this branch: the main floor already
-contains a negative unit size (`hash_empty`), which the kit's inventory check
-rejects. A hand comparison of the records is reported with the change.
+The coverage effect is recorded on `coverage-data` by CI. On formal-coverage
+v1.13.3, M3–M4 (#108) passed the recorded-floor ratchet with no exception:
+proven rose from 4,185 to 4,228 lines (81.29% to 81.45%), with tested (251) and
+unverified (712) unchanged.
 
 ## Meaning and limits
 
