@@ -240,9 +240,16 @@ log lines are shortened in the displayed log (full logs stay in the artifact). N
 both versions give main `de82880` the same numbers as v1.12.4 (4,158 proven-extracted, 251 tested, 159 trusted
 and 551 unverified first-party security runtime lines).
 
+**formal-coverage v1.13.2 (2026-11-28).** Fixes a measurement bug. Blank lines inside a hax proof attribute
+counted as proof lines but not as code lines, so subtracting proof lines from code lines could wrap below zero.
+`hash_empty` (90 proof lines against 81 code lines) was recorded as 2^64 − 9 lines in main's floor, and earlier
+totals silently absorbed it as −9. Proof lines now count only lines that also count as code, an underflow stops
+the run, and the ratchet rejects records with impossible counts. Units with blank lines inside hax proof
+attributes gain lines (`hash_empty`: 4 runtime lines, 77 inline proof lines).
+
 ## Reproduction and pins
 
-- formal-coverage v1.13.1, public commit `9bc78bd0331fad8c90d7c390349527482cecd325`.
+- formal-coverage v1.13.2, public commit `9f28c8bf76bd8dc027961c2a2b08190db9ace723`.
   All three shared CI actions pin this commit, which also pins the measurement tool.
 - ProVerif `2.05`, official source
   `https://bblanche.gitlabpages.inria.fr/proverif/proverif2.05.tar.gz`,
@@ -327,7 +334,7 @@ PRs no longer commit `coverage/baseline.json` or a measured section in this docu
 recorded mode skips both committed-output equality checks. What stays committed:
 `formal-coverage.toml` (measurement scope/settings), `coverage/ci.json` (floor mode
 and data branch), this policy, historical explanations, tool pins and the
-`## Exceptions` table. Change a tool version and its pin together; there is no
+Exceptions table. Change a tool version and its pin together; there is no
 requirement to bundle version changes with measured numbers in one commit.
 
 Every main push publishes the completed measurement append-only as
@@ -365,14 +372,15 @@ On main, `coverage.yml` writes shields.io endpoint JSON to the `badges` branch
 ## Exceptions
 
 An urgent security fix may skip the ratchet only if a maintainer lists the exact
-40-character commit here, with the approver and what restores the ratchet. Neither
-entry so far is a security fix: both are one-time exceptions Andrew approved where
-proof-only code stopped being counted as runtime, with the reason in the row.
+40-character commit here, with the approver and what restores the ratchet. No
+entry so far is a security fix: all are one-time exceptions Andrew approved where
+the measurement changed and the code did not, with the reason in the row.
 
 | Commit | Approving maintainer | Reason | Restoration obligation |
 | --- | --- | --- | --- |
 | df7732434fc8321d4b688e46379e93da5fdecace | Andrew VanLoo | formal-coverage v1.8.1 moved cfg(hax) lemmas out of the runtime count. The measurement changed, not the code: the DER lemmas in `src/der.rs` only exist for F* checking and were previously counted as proven runtime, so proven share fell from 14.16% to 10.34% on identical source and F* receipt. | None: no code regressed. The v1.8.1 measurement is the new floor. |
 | 9647b63667628d1409c40a90682f9fb4cee42577 | Andrew VanLoo | Eight DER spec items (`two_pow_256`, `be_value_prefix`, `be_value`, `der_sig_valid`, `encoder_correct`, `parser_sound`, `parser_complete`, `der_sig_unique`) are used only by hax contracts, lemmas and proof tests, so they now compile only under cfg(hax). 60 lines moved from proven runtime to proof code with no change to shipped code: proven share fell from 81.01% to 80.78%, while functional proofs rose from 1.92% to 3.57%. Approved 2026-11-25: "We improved the honesty of the tool, which is a worthwhile exception." | None: no code regressed. The post-gating measurement is the new floor. |
+| 71b58b588e6ef2592a2164167281f5c7a1100b2e | Andrew VanLoo | formal-coverage v1.13.2 fixed a wrapping line count. Blank lines inside hax proof attributes had been subtracted from code lines as proof lines, which hid 2 real lines of the trusted `hkdf_expand_okm` (9 → 11) and wrapped `hash_empty` below zero (effectively −9 → 4). On identical source and F* receipt, unverified security lines rose from 710 to 712 and proven from 4,158 to 4,171. Approved 2026-11-29: "Yes, let's make the exception". | None: no code regressed. The v1.13.2 measurement is the new floor. |
 
 ## Badges and proof-cost guidance
 
