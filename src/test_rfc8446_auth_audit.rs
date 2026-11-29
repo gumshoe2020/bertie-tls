@@ -430,6 +430,21 @@ rejects!(
         ]))
     }
 );
+rejects!(
+    ee_extension_data_shorter_than_length,
+    ee_spec_rejects,
+    ee_bertie_accepts,
+    {
+        // The last extension (server_name) declares 1 byte and has none.
+        ee(&concat(&[
+            &extensions(&[
+                (10, "0012001d00170018001901000101010201030104"),
+                (28, "4001"),
+            ]),
+            &hex("00000001"),
+        ]))
+    }
+);
 
 // ---- Deviation audit: Certificate (RFC 8446:3565–3575) ----
 
