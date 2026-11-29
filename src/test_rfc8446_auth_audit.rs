@@ -609,6 +609,12 @@ rejects!(
     certificate_bertie_accepts,
     { rfc_certificate_with(&concat(&[&entry(&rfc_cert(), &[]), &entry(&[], &[])])) }
 );
+rejects!(
+    cert_entry_contains_server_name,
+    certificate_spec_rejects,
+    certificate_bertie_accepts,
+    { rfc_certificate_with(&entry(&rfc_cert(), &extensions(&[(0, "")]))) }
+);
 
 // ---- Deviation audit: CertificateVerify (RFC 8446:3837–3840) ----
 
