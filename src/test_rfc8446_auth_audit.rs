@@ -562,6 +562,12 @@ rejects!(
     }
 );
 rejects!(
+    cert_zero_length_cert_data,
+    certificate_spec_rejects,
+    certificate_bertie_accepts,
+    { rfc_certificate_with(&entry(&[], &[])) }
+);
+rejects!(
     cert_entry_extensions_length_long,
     certificate_spec_rejects,
     certificate_bertie_accepts,
