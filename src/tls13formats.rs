@@ -2,7 +2,6 @@
 #![allow(clippy::manual_range_contains)]
 
 use crate::der;
-use crate::tls13utils::Declassify;
 
 // #[cfg(not(feature = "secret_integers"))]
 use crate::{
@@ -22,10 +21,10 @@ use handshake_data::{HandshakeData, HandshakeType};
 pub use handshake_data::{HandshakeData, HandshakeType};
 pub use wire_types::{AlertDescription, AlertLevel, ContentType};
 
-#[cfg(hax)]
-use hax_lib::ToInt;
 #[cfg(feature = "hax-pv")]
 use hax_lib::{proverif, pv_constructor};
+#[cfg(hax)]
+use hax_lib::{ToInt, ToProp};
 
 // Well Known Constants
 
@@ -61,28 +60,148 @@ pub const PREFIX_SERVER_SIGNATURE: [u8; 98] = [
 ];
 
 /// Build the server name out of the `name` bytes for the client hello.
+#[cfg_attr(
+    hax,
+    hax_lib::fstar::before(
+        interface,
+        r#"
+// P3a: contracts relate the hello parsers and builders to the RFC 8446 spec
+// reader in src/tls13formats/rfc8446_spec.rs (extracted, test/hax only).
+module Spec = Bertie_tls.Tls13formats.Rfc8446_spec
+
+let raw (b: Bertie_tls.Tls13utils.Byte_types.t_Bytes) : t_Slice u8 =
+  b.Bertie_tls.Tls13utils.Byte_types._0._0
+
+/// Extension types (RFC 8446:1959–1983) that bertie returns values for.
+let ext_server_name : usize = mk_usize 0
+let ext_key_share : usize = mk_usize 51
+let ext_pre_shared_key : usize = mk_usize 41
+
+/// The uint16 id of the group bertie offers and accepts (0 if unsupported).
+let group_id (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms) : usize =
+  match Bertie_tls.Tls13crypto.impl_5__supported_group algs with
+  | Core_models.Result.Result_Ok g ->
+    if Seq.length (raw g) >= 2 then Spec.uint16 (raw g) else mk_usize 0
+  | _ -> mk_usize 0
+
+/// The RFC facts a builder establishes. Opaque to the solver so that proofs
+/// which do not need them (e.g. the defensive reparse in `server_hello`)
+/// stay fast; a proof that needs them uses `rfc_elim`.
+[@@ "opaque_to_smt"]
+let rfc (p: prop) : prop = p
+
+let rfc_intro (p: prop) : Lemma (requires p) (ensures rfc p) = reveal_opaque (`%rfc) (rfc p)
+
+let rfc_elim (p: prop) : Lemma (requires rfc p) (ensures p) = reveal_opaque (`%rfc) (rfc p)
+
+/// `r` is what `merge_opts o1 o2` returns on success.
+let merged (#t: Type0) (o1 o2 r: Core_models.Option.t_Option t) : prop =
+  match o1 with
+  | Core_models.Option.Option_Some _ -> Core_models.Option.Option_None? o2 /\ r == o1
+  | _ -> r == o2
+"#
+    )
+)]
 #[hax_lib::ensures(|result| match result {
-                                Result::Ok(b) => name.len() < 65536 && b.len() == name.len() + 9,
-                                _ => true })]
+                                Result::Ok(b) => (name.len() < 65536 && b.len() == name.len() + 9).to_prop().and(fstar!(
+    "Seq.length (raw name) > 0 ==>
+       rfc (Spec.single_extension true (mk_usize 0) (raw b) /\\
+            Spec.host_name (Seq.slice (raw b) 4 (Seq.length (raw b))) == raw name)")),
+                                _ => true.to_prop() })]
+#[cfg_attr(
+    hax,
+    hax_lib::fstar::before(
+        r#"
+let lemma_append_slice_r (#a: Type) (p s: Seq.seq a)
+  : Lemma (Seq.slice (Seq.append p s) (Seq.length p) (Seq.length p + Seq.length s) == s)
+    [SMTPat (Seq.append p s)]
+  = FStar.Seq.Properties.append_slices p s
+
+/// The two-element array literals `[x, y]` the parsers compare against.
+let lemma_seq_of_list_pair (#t: Type) (x y: t)
+  : Lemma (Seq.length (Seq.seq_of_list [x; y]) == 2 /\
+           Seq.index (Seq.seq_of_list [x; y]) 0 == x /\
+           Seq.index (Seq.seq_of_list [x; y]) 1 == y)
+    [SMTPat (Seq.seq_of_list [x; y])]
+  = assert_norm (List.Tot.length [x; y] == 2);
+    FStar.Seq.Properties.lemma_seq_of_list_index [x; y] 0;
+    FStar.Seq.Properties.lemma_seq_of_list_index [x; y] 1;
+    assert_norm (List.Tot.index [x; y] 1 == y)
+
+/// `r` is `s` with a uint16 length prefix: what encode_length_u16 returns.
+let is_enc16 (r s: t_Slice u8) : prop =
+  Seq.length r == Seq.length s + 2 /\
+  256 * v (Seq.index r 0) + v (Seq.index r 1) == Seq.length s /\
+  Seq.slice r 2 (Seq.length r) == s
+
+let lemma_build_server_name_prefixes ()
+  : Lemma (Seq.length (build_server_name__v_PREFIX1 <: t_Slice u8) == 2 /\
+           Seq.index (build_server_name__v_PREFIX1 <: t_Slice u8) 0 == mk_u8 0 /\
+           Seq.index (build_server_name__v_PREFIX1 <: t_Slice u8) 1 == mk_u8 0 /\
+           Seq.length (build_server_name__v_PREFIX2 <: t_Slice u8) == 1 /\
+           Seq.index (build_server_name__v_PREFIX2 <: t_Slice u8) 0 == mk_u8 0)
+  = assert_norm (Seq.index (build_server_name__v_PREFIX1 <: t_Slice u8) 0 == mk_u8 0);
+    assert_norm (Seq.index (build_server_name__v_PREFIX1 <: t_Slice u8) 1 == mk_u8 0);
+    assert_norm (Seq.index (build_server_name__v_PREFIX2 <: t_Slice u8) 0 == mk_u8 0)
+
+/// RFC 6066 §3: the server_name extension bertie builds around `name`.
+let lemma_server_name_encoding (name x z w b: t_Slice u8)
+  : Lemma
+    (requires
+      Seq.length name > 0 /\
+      is_enc16 x name /\
+      is_enc16 z (Seq.append (build_server_name__v_PREFIX2 <: t_Slice u8) x) /\
+      is_enc16 w z /\
+      b == Seq.append (build_server_name__v_PREFIX1 <: t_Slice u8) w)
+    (ensures rfc (Spec.single_extension true (mk_usize 0) b /\
+                  Spec.host_name (Seq.slice b 4 (Seq.length b)) == name))
+  = lemma_build_server_name_prefixes ();
+    assert (Seq.slice b 2 (Seq.length b) == w);
+    assert (Seq.slice b 4 (Seq.length b) == z);
+    assert (Seq.slice z 3 (Seq.length z) == x);
+    assert (Seq.index z 2 == Seq.index (Seq.slice z 2 (Seq.length z)) 0);
+    assert (Seq.index (Seq.append (build_server_name__v_PREFIX2 <: t_Slice u8) x) 0 == mk_u8 0);
+    assert (Seq.index z 2 == mk_u8 0);
+    assert (Spec.exact_vector16 z);
+    assert (Spec.server_name_valid z);
+    assert (Spec.exact_vector16 (Seq.slice b 2 (Seq.length b)));
+    assert (Seq.index b 0 == mk_u8 0 /\ Seq.index b 1 == mk_u8 0);
+    assert (Spec.uint16 b == mk_usize 0);
+    rfc_intro (Spec.single_extension true (mk_usize 0) b /\
+               Spec.host_name (Seq.slice b 4 (Seq.length b)) == name)
+"#
+    )
+)]
 fn build_server_name(name: &Bytes) -> Result<Bytes, TLSError> {
     const PREFIX1: &[U8; 2] = &[U8(0), U8(0)];
     const PREFIX2: &[U8; 1] = &[U8(0)];
-    Ok(encode_length_u16(encode_length_u16(
-        encode_length_u16(name.clone())?.prefix(PREFIX2),
-    )?)?
-    .prefix(PREFIX1))
+    let host_name = encode_length_u16(name.clone())?;
+    let server_name_list = encode_length_u16(host_name.prefix(PREFIX2))?;
+    let extension_data = encode_length_u16(server_name_list)?;
+    #[cfg(hax)]
+    hax_lib::fstar!(
+        "if Seq.length (raw name) > 0 then
+           lemma_server_name_encoding (raw name) (raw host_name) (raw server_name_list)
+             (raw extension_data)
+             (raw (Bertie_tls.Tls13utils.impl_11__prefix extension_data
+                     (build_server_name__v_PREFIX1 <: t_Slice u8)))"
+    );
+    Ok(extension_data.prefix(PREFIX1))
 }
 
 /// Check the server name for the sni extension.
 ///
 /// Returns the value for the server name indicator when successful, and a `[TLSError`]
 /// otherwise.
+#[hax_lib::ensures(|result| match result {
+    Result::Ok(sni) => fstar!("Spec.server_name_valid extension /\\ raw sni == Spec.host_name extension"),
+    _ => true.to_prop() })]
 fn check_server_name(extension: &[U8]) -> Result<Bytes, TLSError> {
     check_length_encoding_u16_slice(extension)?;
     if extension.len() > 5 {
         check_eq1(U8(0), extension[2])?;
         check_length_encoding_u16_slice(&extension[3..extension.len()])?;
-        Ok(extension[5..extension.len()].into())
+        Ok(Bytes::from_raw(&extension[5..extension.len()]))
     } else {
         tlserr(parse_failed())
     }
@@ -90,72 +209,322 @@ fn check_server_name(extension: &[U8]) -> Result<Bytes, TLSError> {
 
 /// Build the supported versions bytes for the client hello.
 #[hax_lib::ensures(|result| match result {
-                                Result::Ok(b) => b.len() <= 260,
-                                _ => true })]
+                                Result::Ok(b) => (b.len() <= 260).to_prop().and(fstar!(
+    "rfc (Spec.single_extension true (mk_usize 43) (raw b) /\\ Spec.offers_tls13 true (raw b))")),
+                                _ => true.to_prop() })]
+#[cfg_attr(hax, hax_lib::fstar::before(r#"
+/// `b` is the two-byte type `kind` followed by `w`, which is `data` with its
+/// uint16 length: one Extension (RFC 8446:1914–1919).
+let lemma_single_extension (client: bool) (kind: usize) (data w b: t_Slice u8)
+  : Lemma (requires is_enc16 w data /\ Seq.length b == Seq.length w + 2 /\
+                    256 * v (Seq.index b 0) + v (Seq.index b 1) == v kind /\
+                    Seq.slice b 2 (Seq.length b) == w /\
+                    Spec.extension_body client kind data)
+          (ensures Spec.single_extension client kind b /\ Seq.slice b 4 (Seq.length b) == data)
+  = assert (Seq.slice b 4 (Seq.length b) == Seq.slice w 2 (Seq.length w))
+
+/// Two bytes `p` in front of `w`.
+let lemma_two_byte_prefix (p w: t_Slice u8)
+  : Lemma (requires Seq.length p == 2)
+          (ensures (let b = Seq.append p w in
+                    Seq.length b == Seq.length w + 2 /\
+                    Seq.index b 0 == Seq.index p 0 /\ Seq.index b 1 == Seq.index p 1 /\
+                    Seq.slice b 2 (Seq.length b) == w))
+  = ()
+
+let lemma_versions_bytes ()
+  : Lemma (Seq.index (supported_versions__v_VERSIONS <: t_Slice u8) 0 == mk_u8 3 /\
+           Seq.index (supported_versions__v_VERSIONS <: t_Slice u8) 1 == mk_u8 4)
+  = assert_norm (Seq.index (supported_versions__v_VERSIONS <: t_Slice u8) 0 == mk_u8 3);
+    assert_norm (Seq.index (supported_versions__v_VERSIONS <: t_Slice u8) 1 == mk_u8 4)
+
+#push-options "--fuel 2"
+/// The ClientHello supported_versions extension offering only TLS 1.3.
+let lemma_supported_versions (x w p b: t_Slice u8)
+  : Lemma (requires
+             x == Seq.append (Seq.create 1 (mk_u8 (Seq.length (supported_versions__v_VERSIONS <: t_Slice u8) % 256)))
+                    (supported_versions__v_VERSIONS <: t_Slice u8) /\
+             is_enc16 w x /\
+             Seq.length p == 2 /\ Seq.index p 0 == mk_u8 0 /\ Seq.index p 1 == mk_u8 43 /\
+             b == Seq.append p w)
+          (ensures rfc (Spec.single_extension true (mk_usize 43) b /\ Spec.offers_tls13 true b))
+  = lemma_versions_bytes ();
+    lemma_two_byte_prefix p w;
+    assert (Seq.length x == 3);
+    assert (Seq.index x 0 == mk_u8 2 /\ Seq.index x 1 == mk_u8 3 /\ Seq.index x 2 == mk_u8 4);
+    assert (Spec.exact_vector8 x);
+    assert (Seq.slice x 1 (Seq.length x) == (supported_versions__v_VERSIONS <: t_Slice u8));
+    assert (Spec.non_empty_pairs (Seq.slice x 1 (Seq.length x)));
+    assert (Spec.extension_body true (mk_usize 43) x);
+    lemma_single_extension true (mk_usize 43) x w b;
+    assert (Spec.contains_tls13 (Seq.slice x 1 (Seq.length x)));
+    assert (Spec.uint16 (Seq.slice b 2 (Seq.length b)) == mk_usize 3);
+    assert (Seq.slice b 4 (4 + 3) == x);
+    assert (Spec.offers_tls13 true b);
+    rfc_intro (Spec.single_extension true (mk_usize 43) b /\ Spec.offers_tls13 true b)
+#pop-options
+"#))]
 fn supported_versions() -> Result<Bytes, TLSError> {
-    Ok(bytes2(0, 0x2b).concat(encode_length_u16(encode_length_u8(&[U8(3), U8(4)])?)?))
+    const VERSIONS: &[U8; 2] = &[U8(3), U8(4)];
+    let versions = encode_length_u8(VERSIONS)?;
+    let extension_data = encode_length_u16(versions)?;
+    #[cfg(hax)]
+    hax_lib::fstar!(
+        "lemma_supported_versions (raw versions) (raw extension_data)
+           (raw (Bertie_tls.Tls13utils.bytes2 (mk_u8 0) (mk_u8 43)))
+           (raw (Bertie_tls.Tls13utils.impl_17__concat (Bertie_tls.Tls13utils.bytes2 (mk_u8 0) (mk_u8 43))
+                   extension_data))"
+    );
+    Ok(bytes2(0, 0x2b).concat(extension_data))
 }
 
 /// Check the TLS version in the provided `client_hello`.
+#[hax_lib::ensures(|result| match result {
+    Result::Ok(_) => fstar!("Spec.exact_vector8 client_hello /\\
+                             Spec.non_empty_pairs (Seq.slice client_hello 1 (Seq.length client_hello))"),
+    _ => true.to_prop() })]
 fn check_supported_versions(client_hello: &[U8]) -> Result<(), TLSError> {
     check_length_encoding_u8_slice(client_hello)?;
     check_mem(&[U8(3), U8(4)], &client_hello[1..client_hello.len()])
 }
 
+#[cfg_attr(hax, hax_lib::fstar::before(r#"
+let lemma_supported_version_prefix ()
+  : Lemma (Seq.index (server_supported_version__v_SUPPORTED_VERSION_PREFIX <: t_Slice u8) 0 == mk_u8 0 /\
+           Seq.index (server_supported_version__v_SUPPORTED_VERSION_PREFIX <: t_Slice u8) 1 == mk_u8 43)
+  = assert_norm (Seq.index (server_supported_version__v_SUPPORTED_VERSION_PREFIX <: t_Slice u8) 0 == mk_u8 0);
+    assert_norm (Seq.index (server_supported_version__v_SUPPORTED_VERSION_PREFIX <: t_Slice u8) 1 == mk_u8 43)
+
+#push-options "--fuel 2"
+/// The ServerHello supported_versions extension selecting TLS 1.3.
+let lemma_server_supported_version (d w b: t_Slice u8)
+  : Lemma (requires
+             Seq.length d == 2 /\ Seq.index d 0 == mk_u8 3 /\ Seq.index d 1 == mk_u8 4 /\
+             is_enc16 w d /\
+             b == Seq.append (server_supported_version__v_SUPPORTED_VERSION_PREFIX <: t_Slice u8) w)
+          (ensures rfc (Spec.single_extension false (mk_usize 43) b /\ Spec.offers_tls13 false b))
+  = lemma_supported_version_prefix ();
+    lemma_two_byte_prefix (server_supported_version__v_SUPPORTED_VERSION_PREFIX <: t_Slice u8) w;
+    assert (Spec.extension_body false (mk_usize 43) d);
+    lemma_single_extension false (mk_usize 43) d w b;
+    assert (Spec.contains_tls13 d);
+    assert (Seq.slice b 4 (4 + 2) == d);
+    assert (Spec.offers_tls13 false b);
+    rfc_intro (Spec.single_extension false (mk_usize 43) b /\ Spec.offers_tls13 false b)
+#pop-options
+"#))]
+#[hax_lib::ensures(|result| match result {
+    Result::Ok(b) => (b.len() == 6).to_prop().and(fstar!("rfc (Spec.single_extension false (mk_usize 43) (raw b) /\\ Spec.offers_tls13 false (raw b))")),
+    _ => true.to_prop() })]
 fn server_supported_version(_algorithms: &Algorithms) -> Result<Bytes, TLSError> {
     const SUPPORTED_VERSION_PREFIX: &[U8; 2] = &[U8(0), U8(0x2b)];
-    Ok(encode_length_u16(bytes2(3, 4))?.prefix(SUPPORTED_VERSION_PREFIX))
+    let extension_data = encode_length_u16(bytes2(3, 4))?;
+    #[cfg(hax)]
+    hax_lib::fstar!(
+        "lemma_server_supported_version (raw (Bertie_tls.Tls13utils.bytes2 (mk_u8 3) (mk_u8 4)))
+           (raw extension_data)
+           (raw (Bertie_tls.Tls13utils.impl_11__prefix extension_data
+                   (server_supported_version__v_SUPPORTED_VERSION_PREFIX <: t_Slice u8)))"
+    );
+    Ok(extension_data.prefix(SUPPORTED_VERSION_PREFIX))
 }
 
+#[hax_lib::ensures(|result| match result {
+    Result::Ok(_) => fstar!("Seq.length b == 2 /\\ v (Seq.index b 0) == 3 /\\ v (Seq.index b 1) == 4"),
+    _ => true.to_prop() })]
 fn check_server_supported_version(_algs: &Algorithms, b: &[U8]) -> Result<(), TLSError> {
     check_eq_slice(&[U8(3), U8(4)], b)
 }
 
+#[cfg_attr(hax, hax_lib::fstar::before(r#"
+/// supported_groups or signature_algorithms with the one two-byte value `g`.
+let lemma_pair_list_extension (kind: usize) (g w1 w p b: t_Slice u8)
+  : Lemma (requires
+             (kind == mk_usize 10 \/ kind == mk_usize 13) /\
+             Seq.length g == 2 /\ is_enc16 w1 g /\ is_enc16 w w1 /\
+             Seq.length p == 2 /\ 256 * v (Seq.index p 0) + v (Seq.index p 1) == v kind /\
+             b == Seq.append p w)
+          (ensures rfc (Spec.single_extension true kind b))
+  = lemma_two_byte_prefix p w;
+    assert (Spec.exact_vector16 w1);
+    assert (Spec.non_empty_pairs (Seq.slice w1 2 (Seq.length w1)));
+    assert (Spec.extension_body true kind w1);
+    lemma_single_extension true kind w1 w b;
+    rfc_intro (Spec.single_extension true kind b)
+
+let lemma_groups_prefix ()
+  : Lemma (Seq.index (supported_groups__v_SUPPORTED_GROUPS_PREFIX <: t_Slice u8) 0 == mk_u8 0 /\
+           Seq.index (supported_groups__v_SUPPORTED_GROUPS_PREFIX <: t_Slice u8) 1 == mk_u8 10)
+  = assert_norm (Seq.index (supported_groups__v_SUPPORTED_GROUPS_PREFIX <: t_Slice u8) 0 == mk_u8 0);
+    assert_norm (Seq.index (supported_groups__v_SUPPORTED_GROUPS_PREFIX <: t_Slice u8) 1 == mk_u8 10)
+"#))]
+#[hax_lib::ensures(|result| match result {
+    Result::Ok(b) => (b.len() == 8).to_prop().and(fstar!("rfc (Spec.single_extension true (mk_usize 10) (raw b))")),
+    _ => true.to_prop() })]
 fn supported_groups(algs: &Algorithms) -> Result<Bytes, TLSError> {
     const SUPPORTED_GROUPS_PREFIX: &[U8; 2] = &[U8(0), U8(0x0a)];
-    Ok(
-        encode_length_u16(encode_length_u16(algs.supported_group()?)?)?
-            .prefix(SUPPORTED_GROUPS_PREFIX),
-    )
+    let group = algs.supported_group()?;
+    let named_group_list = encode_length_u16(group)?;
+    let extension_data = encode_length_u16(named_group_list)?;
+    #[cfg(hax)]
+    hax_lib::fstar!(
+        "lemma_groups_prefix ();
+         lemma_pair_list_extension (mk_usize 10) (raw group) (raw named_group_list) (raw extension_data)
+           (supported_groups__v_SUPPORTED_GROUPS_PREFIX <: t_Slice u8)
+           (raw (Bertie_tls.Tls13utils.impl_11__prefix extension_data
+                   (supported_groups__v_SUPPORTED_GROUPS_PREFIX <: t_Slice u8)))"
+    );
+    Ok(extension_data.prefix(SUPPORTED_GROUPS_PREFIX))
 }
 
+#[hax_lib::ensures(|result| match result {
+    Result::Ok(_) => fstar!("Spec.exact_vector16 ch /\\ Spec.non_empty_pairs (Seq.slice ch 2 (Seq.length ch))"),
+    _ => true.to_prop() })]
 fn check_supported_groups(algs: &Algorithms, ch: &[U8]) -> Result<(), TLSError> {
     check_length_encoding_u16_slice(ch)?;
     check_mem(algs.supported_group()?.as_raw(), &ch[2..ch.len()])
 }
 
+#[hax_lib::ensures(|result| match result {
+    Result::Ok(b) => (b.len() == 8).to_prop().and(fstar!("rfc (Spec.single_extension true (mk_usize 13) (raw b))")),
+    _ => true.to_prop() })]
 fn signature_algorithms(algs: &Algorithms) -> Result<Bytes, TLSError> {
-    Ok(bytes2(0, 0x0d).concat(encode_length_u16(encode_length_u16(
-        algs.signature_algorithm()?,
-    )?)?))
+    let scheme = algs.signature_algorithm()?;
+    let schemes = encode_length_u16(scheme)?;
+    let extension_data = encode_length_u16(schemes)?;
+    #[cfg(hax)]
+    hax_lib::fstar!(
+        "lemma_pair_list_extension (mk_usize 13) (raw scheme) (raw schemes) (raw extension_data)
+           (raw (Bertie_tls.Tls13utils.bytes2 (mk_u8 0) (mk_u8 13)))
+           (raw (Bertie_tls.Tls13utils.impl_17__concat (Bertie_tls.Tls13utils.bytes2 (mk_u8 0) (mk_u8 13))
+                   extension_data))"
+    );
+    Ok(bytes2(0, 0x0d).concat(extension_data))
 }
 
+#[hax_lib::ensures(|result| match result {
+    Result::Ok(_) => fstar!("Spec.exact_vector16 ch /\\ Spec.non_empty_pairs (Seq.slice ch 2 (Seq.length ch))"),
+    _ => true.to_prop() })]
 fn check_signature_algorithms(algs: &Algorithms, ch: &[U8]) -> Result<(), TLSError> {
     check_length_encoding_u16_slice(ch)?;
     check_mem(algs.signature_algorithm()?.as_raw(), &ch[2..ch.len()])
 }
 
+#[hax_lib::ensures(|result| match result {
+    Result::Ok(_) => fstar!("Spec.exact_vector8 client_hello /\\ Seq.length client_hello > 1"),
+    _ => true.to_prop() })]
 fn check_psk_key_exchange_modes(client_hello: &[U8]) -> Result<(), TLSError> {
     check_length_encoding_u8_slice(client_hello)?;
     check_eq_with_slice(&[U8(1)], client_hello, 1, 2)
 }
 
+#[cfg_attr(hax, hax_lib::fstar::before(r#"
+let lemma_key_share_prefix ()
+  : Lemma (Seq.index (key_shares__v_PREFIX <: t_Slice u8) 0 == mk_u8 0 /\
+           Seq.index (key_shares__v_PREFIX <: t_Slice u8) 1 == mk_u8 51)
+  = assert_norm (Seq.index (key_shares__v_PREFIX <: t_Slice u8) 0 == mk_u8 0);
+    assert_norm (Seq.index (key_shares__v_PREFIX <: t_Slice u8) 1 == mk_u8 51)
+
+/// One KeyShareEntry: group `g` and key_exchange `gx` (RFC 8446:2672–2675).
+let lemma_key_share_entry (g gx e ks: t_Slice u8)
+  : Lemma (requires Seq.length g == 2 /\ Seq.length gx > 0 /\ is_enc16 e gx /\ ks == Seq.append g e)
+          (ensures Seq.length ks == Seq.length gx + 4 /\
+                   Spec.uint16 ks == Spec.uint16 g /\
+                   Spec.uint16 (Seq.slice ks 2 (Seq.length ks)) == sz (Seq.length gx) /\
+                   Seq.slice ks 4 (Seq.length ks) == gx /\
+                   Spec.exact_vector16 (Seq.slice ks 2 (Seq.length ks)))
+  = lemma_two_byte_prefix g e;
+    assert (Seq.slice ks 4 (Seq.length ks) == Seq.slice e 2 (Seq.length e))
+
+#push-options "--fuel 2"
+/// The ClientHello key_share extension with the single entry (g, gx).
+let lemma_key_shares (g gx e ks w1 w b: t_Slice u8)
+  : Lemma (requires Seq.length g == 2 /\ Seq.length gx > 0 /\ is_enc16 e gx /\ ks == Seq.append g e /\
+                    is_enc16 w1 ks /\ is_enc16 w w1 /\
+                    b == Seq.append (key_shares__v_PREFIX <: t_Slice u8) w)
+          (ensures rfc (Spec.single_extension true (mk_usize 51) b /\
+                        Spec.client_share (Seq.slice b 6 (Seq.length b)) (Spec.uint16 g) ==
+                          Core_models.Option.Option_Some gx))
+  = lemma_key_share_prefix ();
+    lemma_key_share_entry g gx e ks;
+    lemma_two_byte_prefix (key_shares__v_PREFIX <: t_Slice u8) w;
+    assert (Seq.slice ks (4 + Seq.length gx) (Seq.length ks) == Seq.empty);
+    assert (Spec.client_shares_valid (Seq.slice ks (4 + Seq.length gx) (Seq.length ks)));
+    assert (Spec.client_shares_valid ks);
+    assert (Seq.slice ks 4 (4 + Seq.length gx) == gx);
+    assert (Spec.client_share ks (Spec.uint16 g) == Core_models.Option.Option_Some gx);
+    assert (Spec.extension_body true (mk_usize 51) w1);
+    lemma_single_extension true (mk_usize 51) w1 w b;
+    assert (Seq.slice b 6 (Seq.length b) == ks);
+    rfc_intro (Spec.single_extension true (mk_usize 51) b /\
+               Spec.client_share (Seq.slice b 6 (Seq.length b)) (Spec.uint16 g) ==
+                 Core_models.Option.Option_Some gx)
+#pop-options
+"#))]
+#[hax_lib::ensures(|result| match result {
+    Result::Ok(b) => (gx.len() < 65536 && b.len() == gx.len() + 10).to_prop().and(fstar!("Seq.length (raw gx) > 0 ==>
+       rfc (Spec.single_extension true (mk_usize 51) (raw b) /\\
+            Spec.client_share (Seq.slice (raw b) 6 (Seq.length (raw b))) (group_id algs) ==
+              Core_models.Option.Option_Some (raw gx))")),
+    _ => true.to_prop() })]
 fn key_shares(algs: &Algorithms, gx: KemPk) -> Result<Bytes, TLSError> {
-    let ks = algs.supported_group()?.concat(encode_length_u16(gx)?);
+    let group = algs.supported_group()?;
+    let key_exchange = encode_length_u16(gx)?;
+    let ks = group.concat(key_exchange);
     const PREFIX: &[U8; 2] = &[U8(0), U8(0x33)];
-    Ok(encode_length_u16(encode_length_u16(ks)?)?.prefix(PREFIX))
+    let client_shares = encode_length_u16(ks)?;
+    let extension_data = encode_length_u16(client_shares)?;
+    #[cfg(hax)]
+    hax_lib::fstar!(
+        "if Seq.length (raw gx) > 0 then
+           lemma_key_shares (raw group) (raw gx) (raw key_exchange) (raw ks) (raw client_shares)
+             (raw extension_data)
+             (raw (Bertie_tls.Tls13utils.impl_11__prefix extension_data (key_shares__v_PREFIX <: t_Slice u8)))"
+    );
+    Ok(extension_data.prefix(PREFIX))
 }
 
+#[cfg_attr(hax, hax_lib::fstar::before(r#"
+/// Two-byte ids are equal exactly when their uint16 values are.
+let lemma_uint16_pair (a b: t_Slice u8)
+  : Lemma (requires Seq.length a == 2 /\ Seq.length b >= 2)
+          (ensures Spec.uint16 a == Spec.uint16 b <==> a == Seq.slice b 0 2)
+          [SMTPat (Spec.uint16 a); SMTPat (Spec.uint16 b)]
+  = if Spec.uint16 a = Spec.uint16 b
+    then Seq.lemma_eq_intro a (Seq.slice b 0 2)
+
+#push-options "--fuel 1"
+/// One step of `Spec.client_share` and `Spec.client_shares_valid` on a
+/// client_shares list whose first entry has a key_exchange of `n` bytes.
+let lemma_client_shares_step (ch: t_Slice u8) (n: usize)
+  : Lemma (requires Seq.length ch >= 4 /\ v n + 4 <= Seq.length ch /\
+                    v n == v (Spec.uint16 (Seq.slice ch 2 (Seq.length ch))))
+          (ensures
+            (let rest = Seq.slice ch (4 + v n) (Seq.length ch) in
+             (forall (k: usize). Spec.client_share ch k ==
+                (if Spec.uint16 ch = k then Core_models.Option.Option_Some (Seq.slice ch 4 (4 + v n))
+                 else Spec.client_share rest k)) /\
+             (v n > 0 ==> (Spec.client_shares_valid ch <==> Spec.client_shares_valid rest))))
+  = ()
+#pop-options
+"#))]
 #[hax_lib::decreases(ch.len().to_int())]
+#[hax_lib::ensures(|result| match result {
+    Result::Ok(gx) => fstar!("Spec.client_shares_valid ch /\\ Seq.length (raw g) == 2 /\\
+       Spec.client_share ch (Spec.uint16 (raw g)) == Core_models.Option.Option_Some (raw gx)"),
+    _ => true.to_prop() })]
+#[hax_lib::fstar::options("--fuel 1")]
 fn find_key_share(g: &Bytes, ch: &[U8]) -> Result<Bytes, TLSError> {
     if ch.len() < 4 {
         tlserr(parse_failed())
     } else {
         let len = length_u16_encoded_slice(&ch[2..ch.len()])?;
         check(len > 0)?;
+        #[cfg(hax)]
+        hax_lib::fstar!("lemma_client_shares_step ch len");
         if eq_slice(g.as_raw(), &ch[0..2]) {
             check_key_share_entries(&ch[4 + len..ch.len()])?;
-            Ok(ch[4..4 + len].into())
+            Ok(Bytes::from_raw(&ch[4..4 + len]))
         } else {
             find_key_share(g, &ch[4 + len..ch.len()])
         }
@@ -164,6 +533,10 @@ fn find_key_share(g: &Bytes, ch: &[U8]) -> Result<Bytes, TLSError> {
 
 /// Check that `ch` is a list of key share entries with non-empty keys.
 #[hax_lib::decreases(ch.len().to_int())]
+#[hax_lib::ensures(|result| match result {
+    Result::Ok(_) => fstar!("Spec.client_shares_valid ch"),
+    _ => true.to_prop() })]
+#[hax_lib::fstar::options("--fuel 1")]
 fn check_key_share_entries(ch: &[U8]) -> Result<(), TLSError> {
     if ch.is_empty() {
         Ok(())
@@ -176,22 +549,64 @@ fn check_key_share_entries(ch: &[U8]) -> Result<(), TLSError> {
     }
 }
 
+#[hax_lib::ensures(|result| match result {
+    Result::Ok(gx) => fstar!("Spec.exact_vector16 ch /\\
+       Spec.client_shares_valid (Seq.slice ch 2 (Seq.length ch)) /\\
+       Spec.client_share (Seq.slice ch 2 (Seq.length ch)) (group_id algs) ==
+         Core_models.Option.Option_Some (raw gx)"),
+    _ => true.to_prop() })]
 fn check_key_shares(algs: &Algorithms, ch: &[U8]) -> Result<Bytes, TLSError> {
     check_length_encoding_u16_slice(ch)?;
     find_key_share(&algs.supported_group()?, &ch[2..ch.len()])
 }
 
+#[cfg_attr(hax, hax_lib::fstar::before(r#"
+/// The ServerHello key_share extension with the entry (g, gx).
+let lemma_server_key_shares (g gx e ks w p b: t_Slice u8)
+  : Lemma (requires Seq.length g == 2 /\ Seq.length gx > 0 /\ is_enc16 e gx /\ ks == Seq.append g e /\
+                    is_enc16 w ks /\
+                    Seq.length p == 2 /\ Seq.index p 0 == mk_u8 0 /\ Seq.index p 1 == mk_u8 51 /\
+                    b == Seq.append p w)
+          (ensures rfc (Spec.single_extension false (mk_usize 51) b /\
+                        Seq.slice b 8 (Seq.length b) == gx))
+  = lemma_key_share_entry g gx e ks;
+    lemma_two_byte_prefix p w;
+    assert (Spec.server_share_valid ks);
+    assert (Spec.extension_body false (mk_usize 51) ks);
+    lemma_single_extension false (mk_usize 51) ks w b;
+    assert (Seq.slice b 8 (Seq.length b) == Seq.slice ks 4 (Seq.length ks));
+    rfc_intro (Spec.single_extension false (mk_usize 51) b /\ Seq.slice b 8 (Seq.length b) == gx)
+"#))]
+#[hax_lib::ensures(|result| match result {
+    Result::Ok(b) => (gx.len() < 65536 && b.len() == gx.len() + 8).to_prop().and(fstar!("Seq.length (raw gx) > 0 ==>
+       rfc (Spec.single_extension false (mk_usize 51) (raw b) /\\
+            Seq.slice (raw b) 8 (Seq.length (raw b)) == raw gx)")),
+    _ => true.to_prop() })]
 fn server_key_shares(algs: &Algorithms, gx: KemPk) -> Result<Bytes, TLSError> {
-    let ks = algs.supported_group()?.concat(encode_length_u16(gx)?);
-    Ok(bytes2(0, 0x33).concat(encode_length_u16(ks)?))
+    let group = algs.supported_group()?;
+    let key_exchange = encode_length_u16(gx)?;
+    let ks = group.concat(key_exchange);
+    let extension_data = encode_length_u16(ks)?;
+    #[cfg(hax)]
+    hax_lib::fstar!(
+        "if Seq.length (raw gx) > 0 then
+           lemma_server_key_shares (raw group) (raw gx) (raw key_exchange) (raw ks) (raw extension_data)
+             (raw (Bertie_tls.Tls13utils.bytes2 (mk_u8 0) (mk_u8 51)))
+             (raw (Bertie_tls.Tls13utils.impl_17__concat (Bertie_tls.Tls13utils.bytes2 (mk_u8 0) (mk_u8 51))
+                     extension_data))"
+    );
+    Ok(bytes2(0, 0x33).concat(extension_data))
 }
 
+#[hax_lib::ensures(|result| match result {
+    Result::Ok(gx) => fstar!("Spec.server_share_valid b /\\ raw gx == Seq.slice b 4 (Seq.length b)"),
+    _ => true.to_prop() })]
 fn check_server_key_share(algs: &Algorithms, b: &[U8]) -> Result<Bytes, TLSError> {
     if b.len() > 4 {
         check_eq_with_slice(algs.supported_group()?.as_raw(), b, 0, 2)?;
         check_length_encoding_u16_slice(&b[2..b.len()])?;
         // XXX Performance: These conversions aren't necessary. A slice would suffice.
-        Ok(Bytes::from(&b[4..b.len()]))
+        Ok(Bytes::from_raw(&b[4..b.len()]))
     } else {
         tlserr(parse_failed())
     }
@@ -232,9 +647,16 @@ pub struct Extensions {
     binder: Option<Bytes>,
 }
 
+#[hax_lib::attributes]
 impl Extensions {
     /// Merge the two extensions.
     /// This will fail if both have set the same extension.
+    #[hax_lib::ensures(|result| match result {
+        Result::Ok(r) => fstar!("merged self.f_sni e2.f_sni r.f_sni /\\
+           merged self.f_key_share e2.f_key_share r.f_key_share /\\
+           merged self.f_ticket e2.f_ticket r.f_ticket /\\
+           merged self.f_binder e2.f_binder r.f_binder"),
+        _ => true.to_prop() })]
     fn merge(self, e2: Self) -> Result<Self, TLSError> {
         Ok(Extensions {
             sni: merge_opts(self.sni, e2.sni)?,
@@ -247,6 +669,9 @@ impl Extensions {
 
 /// Merge two options as xor and return `Some(value)`, `None`, or an error if
 /// both are `Some`.
+#[hax_lib::ensures(|result| match result {
+    Result::Ok(r) => fstar!("merged o1 o2 r"),
+    _ => true.to_prop() })]
 fn merge_opts<T>(o1: Option<T>, o2: Option<T>) -> Result<Option<T>, TLSError> {
     match (o1, o2) {
         (None, Some(o)) => Ok(Some(o)),
@@ -257,16 +682,74 @@ fn merge_opts<T>(o1: Option<T>, o2: Option<T>) -> Result<Option<T>, TLSError> {
 }
 
 /// Check an extension for validity.
+#[cfg_attr(
+    hax,
+    hax_lib::fstar::before(
+        interface,
+        r#"
+/// A returned SNI value and the server_name extension body it came from.
+let sni_rel (s: Bertie_tls.Tls13utils.Byte_types.t_Bytes) (d: t_Slice u8) : prop =
+  raw s == Spec.host_name d
+
+/// A returned key share and the ClientHello key_share extension body.
+let key_share_rel (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms)
+    (k: Bertie_tls.Tls13utils.Byte_types.t_Bytes) (d: t_Slice u8) : prop =
+  Seq.length d >= 2 /\
+  Spec.client_share (Seq.slice d 2 (Seq.length d)) (group_id algs) ==
+    Core_models.Option.Option_Some (raw k)
+
+/// `o` is the field bertie returns for `f`, the body of the spec's first
+/// extension of some type; `rel` relates a returned value to that body.
+let field_rel (#a: Type) (o: Core_models.Option.t_Option a)
+    (f: Core_models.Option.t_Option (t_Slice u8)) (rel: a -> t_Slice u8 -> prop) : prop =
+  match o, f with
+  | Core_models.Option.Option_Some x, Core_models.Option.Option_Some d -> rel x d
+  | Core_models.Option.Option_None, Core_models.Option.Option_None -> True
+  | _ -> False
+
+/// The fields bertie returns for one ClientHello extension of type `kind`
+/// with body `data`, as the spec reads them.
+let client_ext_fields (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms)
+    (kind: usize) (data: t_Slice u8) (exts: t_Extensions) : prop =
+  (match exts.f_sni with
+   | Core_models.Option.Option_Some s -> kind == ext_server_name /\ sni_rel s data
+   | _ -> kind <> ext_server_name) /\
+  (match exts.f_key_share with
+   | Core_models.Option.Option_Some k -> kind == ext_key_share /\ key_share_rel algs k data
+   | _ -> kind <> ext_key_share) /\
+  (kind <> ext_pre_shared_key ==>
+     Core_models.Option.Option_None? exts.f_ticket /\ Core_models.Option.Option_None? exts.f_binder)
+
+/// The fields bertie returns for a ClientHello extension list, as the spec
+/// reads them: the first (and, by `merge`, only) extension of each type.
+let client_list_fields (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms)
+    (list: t_Slice u8) (exts: t_Extensions) : prop =
+  field_rel exts.f_sni (Spec.find list ext_server_name) sni_rel /\
+  field_rel exts.f_key_share (Spec.find list ext_key_share) (key_share_rel algs) /\
+  (Core_models.Option.Option_None? (Spec.find list ext_pre_shared_key) ==>
+     Core_models.Option.Option_None? exts.f_ticket /\ Core_models.Option.Option_None? exts.f_binder)
+"#
+    )
+)]
 #[hax_lib::ensures(|result| match result {
-                                Result::Ok((len,exts)) => bytes.len() >= len,
-                                _ => true})]
+                                Result::Ok((len,exts)) => (bytes.len() >= len).to_prop().and(fstar!(
+    "v len >= 4 /\\ v len == 4 + 256 * v (Seq.index bytes 2) + v (Seq.index bytes 3) /\\
+     Spec.extension_body true (Spec.uint16 bytes) (Seq.slice bytes 4 (v len)) /\\
+     client_ext_fields algs (Spec.uint16 bytes) (Seq.slice bytes 4 (v len)) exts")),
+                                _ => true.to_prop()})]
 fn check_extension(algs: &Algorithms, bytes: &[U8]) -> Result<(usize, Extensions), TLSError> {
     if bytes.len() < 4 {
         Err(parse_failed())
     } else {
-        let l0 = bytes[0].declassify() as usize;
-        let l1 = bytes[1].declassify() as usize;
+        let l0 = u8_value(bytes[0]);
+        let l1 = u8_value(bytes[1]);
         let len = length_u16_encoded_slice(&bytes[2..bytes.len()])?;
+        #[cfg(hax)]
+        hax_lib::fstar!(
+            "assert (v len + 4 <= Seq.length bytes);
+             assert (v (Spec.uint16 bytes) == 256 * v l0 + v l1);
+             assert (v (cast (l0 <: usize) <: u8) == v l0 /\\ v (cast (l1 <: usize) <: u8) == v l1)"
+        );
         let out = Extensions {
             sni: None,
             key_share: None,
@@ -325,20 +808,39 @@ fn check_extension(algs: &Algorithms, bytes: &[U8]) -> Result<(usize, Extensions
                     },
                 ))
             }
-            _ => Ok((4 + len, out)),
+            _ => {
+                #[cfg(hax)]
+                hax_lib::fstar!(
+                    "let kind = Spec.uint16 bytes in
+                     assert (kind <> mk_usize 0 /\\ kind <> mk_usize 10 /\\ kind <> mk_usize 13 /\\
+                             kind <> mk_usize 43 /\\ kind <> mk_usize 45 /\\ kind <> mk_usize 51 /\\
+                             kind <> mk_usize 41);
+                     assert (Spec.extension_body true kind (Seq.slice bytes 4 (4 + v len)))"
+                );
+                Ok((4 + len, out))
+            }
         }
     }
 }
 
 #[hax_lib::ensures(|result| match result {
-                                    Result::Ok((len,out)) => len >= 4,
-                                    _ => true})]
+                                    Result::Ok((len,out)) => (len >= 4 && len <= b.len()).to_prop().and(fstar!(
+    "v len == 4 + 256 * v (Seq.index b 2) + v (Seq.index b 3) /\\
+     (let kind = Spec.uint16 b in
+      let data = Seq.slice b 4 (v len) in
+      Spec.extension_body false kind data /\\
+      ~(Spec.recognized_but_not_for_server_hello kind) /\\
+      (match out with
+       | Core_models.Option.Option_Some k ->
+         kind == mk_usize 51 /\\ Seq.length data >= 4 /\\ raw k == Seq.slice data 4 (Seq.length data)
+       | _ -> kind <> mk_usize 51))")),
+                                    _ => true.to_prop()})]
 fn check_server_extension(algs: &Algorithms, b: &[U8]) -> Result<(usize, Option<Bytes>), TLSError> {
     if b.len() < 4 {
         Err(parse_failed())
     } else {
-        let l0 = b[0].declassify() as usize;
-        let l1 = b[1].declassify() as usize;
+        let l0 = u8_value(b[0]);
+        let l1 = u8_value(b[1]);
         let len = length_u16_encoded(&b[2..b.len()])?;
         let mut out = None;
         match (l0 as u8, l1 as u8) {
@@ -359,6 +861,11 @@ fn check_server_extension(algs: &Algorithms, b: &[U8]) -> Result<(usize, Option<
 
 /// Check that the extension list `b` contains an extension of type `kind`.
 #[hax_lib::decreases(b.len().to_int())]
+#[hax_lib::ensures(|result| match result {
+    Result::Ok(_) => fstar!("forall (client: bool). Spec.extensions_valid client b ==>
+                               Spec.has b (cast (kind <: u8) <: usize)"),
+    _ => true.to_prop() })]
+#[hax_lib::fstar::options("--fuel 1")]
 fn check_extension_present(b: &[U8], kind: u8) -> Result<(), TLSError> {
     if b.len() < 4 {
         tlserr(parse_failed())
@@ -366,39 +873,184 @@ fn check_extension_present(b: &[U8], kind: u8) -> Result<(), TLSError> {
         Ok(())
     } else {
         let len = length_u16_encoded_slice(&b[2..b.len()])?;
+        #[cfg(hax)]
+        hax_lib::fstar!(
+            "let rest = Seq.slice b (4 + v len) (Seq.length b) in
+             assert (v len == v (Spec.uint16 (Seq.slice b 2 (Seq.length b))));
+             assert (forall (c: bool). Spec.extensions_valid c b ==> Spec.extensions_valid c rest);
+             assert (Spec.has rest (cast (kind <: u8) <: usize) ==> Spec.has b (cast (kind <: u8) <: usize))"
+        );
         check_extension_present(&b[4 + len..b.len()], kind)
     }
 }
 
+#[hax_lib::ensures(|result| result.is_err())]
 fn illegal_server_extension() -> Result<(), TLSError> {
     Err(UNSUPPORTED)
 }
 
 #[inline(always)]
+#[cfg_attr(hax, hax_lib::fstar::before(r#"
+#push-options "--fuel 1"
+/// One step of the spec's extension-list functions, for an extension of
+/// `len` bytes (header included) with a valid body at the start of `b`.
+let lemma_extensions_step (client: bool) (b: t_Slice u8) (len: usize)
+  : Lemma (requires Seq.length b >= 4 /\ v len <= Seq.length b /\
+                    v len == 4 + v (Spec.uint16 (Seq.slice b 2 (Seq.length b))) /\
+                    Spec.extension_body client (Spec.uint16 b) (Seq.slice b 4 (v len)))
+          (ensures
+            (let rest = Seq.slice b (v len) (Seq.length b) in
+             (Spec.extensions_valid client b <==> Spec.extensions_valid client rest) /\
+             (forall (k: usize). Spec.find b k ==
+                (if Spec.uint16 b = k then Core_models.Option.Option_Some (Seq.slice b 4 (v len))
+                 else Spec.find rest k)) /\
+             (Seq.length rest == 0 ==>
+                Spec.extensions_valid client rest /\
+                (forall (k: usize). Spec.find rest k == Core_models.Option.Option_None))))
+  = ()
+#pop-options
+
+let lemma_field_merge (#a: Type) (here: bool) (data: t_Slice u8)
+    (o_first o_rest r: Core_models.Option.t_Option a)
+    (f_rest: Core_models.Option.t_Option (t_Slice u8)) (rel: a -> t_Slice u8 -> prop)
+  : Lemma (requires
+             (match o_first with
+              | Core_models.Option.Option_Some x -> here /\ rel x data
+              | _ -> ~here) /\
+             field_rel o_rest f_rest rel /\ merged o_first o_rest r)
+          (ensures field_rel r (if here then Core_models.Option.Option_Some data else f_rest) rel)
+  = ()
+
+/// The step lemma's requirements, for a ClientHello extension list `b`.
+let client_step (b: t_Slice u8) (len: usize) : prop =
+  Seq.length b >= 4 /\ v len <= Seq.length b /\
+  v len == 4 + 256 * v (Seq.index b 2) + v (Seq.index b 3) /\
+  Spec.extension_body true (Spec.uint16 b) (Seq.slice b 4 (v len))
+
+/// `Spec.uint16` of the extension_data length field at offset 2.
+let lemma_uint16_at_2 (b: t_Slice u8)
+  : Lemma (requires Seq.length b >= 4)
+          (ensures v (Spec.uint16 (Seq.slice b 2 (Seq.length b))) == 256 * v (Seq.index b 2) + v (Seq.index b 3))
+  = ()
+
+/// A ClientHello extension list holding one extension.
+let lemma_client_list_single (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms)
+    (b: t_Slice u8) (len: usize) (out: t_Extensions)
+  : Lemma (requires client_step b len /\ v len == Seq.length b /\
+                    client_ext_fields algs (Spec.uint16 b) (Seq.slice b 4 (v len)) out)
+          (ensures Spec.extensions_valid true b /\ client_list_fields algs b out)
+  = lemma_uint16_at_2 b;
+    lemma_extensions_step true b len;
+    let data = Seq.slice b 4 (v len) in
+    let rest = Seq.slice b (v len) (Seq.length b) in
+    let none #t : Core_models.Option.t_Option t = Core_models.Option.Option_None in
+    lemma_field_merge (Spec.uint16 b = ext_server_name) data out.f_sni none out.f_sni
+      (Spec.find rest ext_server_name) sni_rel;
+    lemma_field_merge (Spec.uint16 b = ext_key_share) data out.f_key_share none out.f_key_share
+      (Spec.find rest ext_key_share) (key_share_rel algs);
+    assert (Spec.find b ext_pre_shared_key ==
+            (if Spec.uint16 b = ext_pre_shared_key then Core_models.Option.Option_Some data
+             else Spec.find rest ext_pre_shared_key))
+
+/// A ClientHello extension list: its first extension, then the rest, for
+/// one merge result `r`.
+#push-options "--split_queries always"
+let lemma_client_list_cons_r (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms)
+    (b: t_Slice u8) (len: usize) (out out_rest r: t_Extensions)
+  : Lemma (requires client_step b len /\ v len < Seq.length b /\
+                    client_ext_fields algs (Spec.uint16 b) (Seq.slice b 4 (v len)) out /\
+                    client_list_fields algs (Seq.slice b (v len) (Seq.length b)) out_rest /\
+                    merged out.f_sni out_rest.f_sni r.f_sni /\
+                    merged out.f_key_share out_rest.f_key_share r.f_key_share /\
+                    merged out.f_ticket out_rest.f_ticket r.f_ticket /\
+                    merged out.f_binder out_rest.f_binder r.f_binder)
+          (ensures client_list_fields algs b r)
+  =     lemma_uint16_at_2 b;
+    lemma_extensions_step true b len;
+    let data = Seq.slice b 4 (v len) in
+    let rest = Seq.slice b (v len) (Seq.length b) in
+    lemma_field_merge (Spec.uint16 b = ext_server_name) data out.f_sni out_rest.f_sni r.f_sni
+      (Spec.find rest ext_server_name) sni_rel;
+    lemma_field_merge (Spec.uint16 b = ext_key_share) data out.f_key_share out_rest.f_key_share
+      r.f_key_share (Spec.find rest ext_key_share) (key_share_rel algs);
+    assert (Spec.find b ext_pre_shared_key ==
+            (if Spec.uint16 b = ext_pre_shared_key then Core_models.Option.Option_Some data
+             else Spec.find rest ext_pre_shared_key))
+#pop-options
+
+/// A ClientHello extension list: its first extension, then the rest.
+let lemma_client_list_cons (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms)
+    (b: t_Slice u8) (len: usize) (out out_rest: t_Extensions)
+  : Lemma (requires client_step b len /\ v len < Seq.length b /\
+                    client_ext_fields algs (Spec.uint16 b) (Seq.slice b 4 (v len)) out /\
+                    Spec.extensions_valid true (Seq.slice b (v len) (Seq.length b)) /\
+                    client_list_fields algs (Seq.slice b (v len) (Seq.length b)) out_rest)
+          (ensures Spec.extensions_valid true b /\
+                   (forall (r: t_Extensions).
+                      (merged out.f_sni out_rest.f_sni r.f_sni /\
+                       merged out.f_key_share out_rest.f_key_share r.f_key_share /\
+                       merged out.f_ticket out_rest.f_ticket r.f_ticket /\
+                       merged out.f_binder out_rest.f_binder r.f_binder) ==>
+                      client_list_fields algs b r))
+  = lemma_uint16_at_2 b;
+    lemma_extensions_step true b len;
+    FStar.Classical.forall_intro
+      (FStar.Classical.move_requires (lemma_client_list_cons_r algs b len out out_rest))
+"#))]
 #[hax_lib::decreases(b.len().to_int())]
+#[hax_lib::ensures(|result| match result {
+    Result::Ok(exts) => fstar!("Seq.length b > 0 /\\ Spec.extensions_valid true b /\\ client_list_fields algs b exts"),
+    _ => true.to_prop() })]
+#[hax_lib::fstar::options("--fuel 1")]
 fn check_extensions_slice(algs: &Algorithms, b: &[U8]) -> Result<Extensions, TLSError> {
     let (len, out) = check_extension(algs, b)?;
     if len == b.len() {
+        #[cfg(hax)]
+        hax_lib::fstar!("lemma_client_list_single algs b len out");
         Ok(out)
     } else {
         let out_rest = check_extensions_slice(algs, &b[len..b.len()])?;
+        #[cfg(hax)]
+        hax_lib::fstar!("lemma_client_list_cons algs b len out out_rest");
         out.merge(out_rest)
     }
 }
 
+#[hax_lib::ensures(|result| match result {
+    Result::Ok(exts) => fstar!("Seq.length (raw b) > 0 /\\ Spec.extensions_valid true (raw b) /\\
+                                client_list_fields algs (raw b) exts"),
+    _ => true.to_prop() })]
 fn check_extensions(algs: &Algorithms, b: &Bytes) -> Result<Extensions, TLSError> {
-    let (len, out) = check_extension(algs, b.as_raw())?;
-    if len == b.len() {
-        Ok(out)
-    } else {
-        let out_rest = check_extensions_slice(algs, b.raw_slice(len..b.len()))?;
-        out.merge(out_rest)
-    }
+    check_extensions_slice(algs, b.as_raw())
 }
 
 #[hax_lib::decreases(b.len().to_int())]
+#[hax_lib::ensures(|result| match result {
+    Result::Ok(out) => fstar!("Seq.length b > 0 /\\ Spec.extensions_valid false b /\\
+       ~(Spec.has_illegal_server_extension b) /\\
+       (match out, Spec.find b (mk_usize 51) with
+        | Core_models.Option.Option_Some k, Core_models.Option.Option_Some d ->
+          Seq.length d >= 4 /\\ raw k == Seq.slice d 4 (Seq.length d)
+        | Core_models.Option.Option_None, Core_models.Option.Option_None -> True
+        | _ -> False)"),
+    _ => true.to_prop() })]
+#[hax_lib::fstar::options("--fuel 1")]
 fn check_server_extensions(algs: &Algorithms, b: &[U8]) -> Result<Option<Bytes>, TLSError> {
     let (len, out) = check_server_extension(algs, b)?;
+    #[cfg(hax)]
+    hax_lib::fstar!(
+        "let rest = Seq.slice b (v len) (Seq.length b) in
+         assert (v len == 4 + v (Spec.uint16 (Seq.slice b 2 (Seq.length b))));
+         assert (Spec.extensions_valid false rest ==> Spec.extensions_valid false b);
+         assert (Spec.has_illegal_server_extension b <==> Spec.has_illegal_server_extension rest);
+         assert (Spec.find b (mk_usize 51) ==
+                 (if Spec.uint16 b = mk_usize 51
+                  then Core_models.Option.Option_Some (Seq.slice b 4 (v len))
+                  else Spec.find rest (mk_usize 51)));
+         assert (Seq.length rest == 0 ==>
+                 Spec.extensions_valid false rest /\\ ~(Spec.has_illegal_server_extension rest) /\\
+                 Spec.find rest (mk_usize 51) == Core_models.Option.Option_None)"
+    );
     if len == b.len() {
         Ok(out)
     } else {
@@ -511,6 +1163,10 @@ pub fn bench_client_hello(
                                         _ => false
                                     }},
                                 _ => true})]
+// The P3a builder bodies (with their spec lemmas) are visible in this module
+// and make the defensive-reparse queries here much larger; measured: rlimit
+// 150 fails, 300 passes. Precedent: key_schedule.rs uses 400.
+#[hax_lib::fstar::options("--z3rlimit 300 --split_queries always")]
 pub(crate) fn client_hello(
     algorithms: &Algorithms,
     client_random: Random,
@@ -832,6 +1488,9 @@ pub(super) fn parse_client_hello(
             _ => false
         }},
     _ => true})]
+// The value contracts of encode_length_u16/bytes2 (P3a) enlarge this proof's
+// queries; the defensive reparse needs more than the default resource limit.
+#[hax_lib::fstar::options("--z3rlimit 40 --split_queries always")]
 pub(crate) fn server_hello(
     algs: &Algorithms,
     server_random: Random,
@@ -1505,5 +2164,49 @@ mod bounds_tests {
                 expected
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod rfc8446_builder_tests {
+    use super::rfc8446_spec as spec;
+    use super::*;
+    use crate::tls13crypto::SHA256_Chacha20Poly1305_EcdsaSecp256r1Sha256_X25519 as ALGS;
+
+    /// Each builder produces what its F* contract states (P3a M2), checked
+    /// here at run time against the spec reader.
+    #[test]
+    fn builders_produce_single_spec_extensions() {
+        let name = build_server_name(&Bytes::from_slice(b"server"))
+            .unwrap()
+            .declassify();
+        assert!(spec::single_extension(true, 0, &name));
+        assert_eq!(spec::host_name(&name[4..]), b"server");
+        // RFC 6066 §3 HostName<1..>: the contract is conditional on a name.
+        let empty = build_server_name(&Bytes::new()).unwrap().declassify();
+        assert!(!spec::single_extension(true, 0, &empty));
+
+        let versions = supported_versions().unwrap().declassify();
+        assert!(spec::single_extension(true, 43, &versions));
+        assert!(spec::offers_tls13(true, &versions));
+        let version = server_supported_version(&ALGS).unwrap().declassify();
+        assert!(spec::single_extension(false, 43, &version));
+        assert!(spec::offers_tls13(false, &version));
+
+        let groups = supported_groups(&ALGS).unwrap().declassify();
+        assert!(spec::single_extension(true, 10, &groups));
+        let schemes = signature_algorithms(&ALGS).unwrap().declassify();
+        assert!(spec::single_extension(true, 13, &schemes));
+
+        let gx = Bytes::from_slice(&[7; 32]);
+        let shares = key_shares(&ALGS, gx.clone()).unwrap().declassify();
+        assert!(spec::single_extension(true, 51, &shares));
+        assert_eq!(
+            spec::client_share(&shares[6..], 0x001d),
+            Some(&[7u8; 32][..])
+        );
+        let share = server_key_shares(&ALGS, gx).unwrap().declassify();
+        assert!(spec::single_extension(false, 51, &share));
+        assert_eq!(&share[8..], &[7u8; 32][..]);
     }
 }

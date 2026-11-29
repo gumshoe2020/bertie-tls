@@ -279,6 +279,18 @@ impl Bytes {
         self.0
     }
 
+    /// Copy a slice of [`U8`] into new [`Bytes`]. Unlike `From`, the
+    /// postcondition is visible to F* callers (hax exports trait
+    /// implementations as opaque instances).
+    #[hax_lib::ensures(|result| (result.len() == x.len()).to_prop().and(fstar!(
+        "result.Bertie_tls.Tls13utils.Byte_types._0._0 == x"
+    )))]
+    pub(crate) fn from_raw(x: &[U8]) -> Bytes {
+        #[cfg(hax)]
+        hax_lib::fstar!("FStar.Seq.append_empty_l x");
+        Bytes(x.to_vec())
+    }
+
     /// Get a reference to the raw bytes.
     #[allow(dead_code)]
     #[hax_lib::ensures(|result| (result.len() == self.0.len()).to_prop().and(fstar!("result == self.Bertie_tls.Tls13utils.Byte_types._0._0")))]
@@ -391,7 +403,10 @@ pub(crate) fn bytes1(x: u8) -> Bytes {
     [x].into()
 }
 
-#[hax_lib::ensures(|result| result.len() == 2)]
+#[hax_lib::ensures(|result| (result.len() == 2).to_prop().and(fstar!(
+    "Seq.index result.Bertie_tls.Tls13utils.Byte_types._0._0 0 == x /\\
+     Seq.index result.Bertie_tls.Tls13utils.Byte_types._0._0 1 == y"
+)))]
 pub(crate) fn bytes2(x: u8, y: u8) -> Bytes {
     [x, y].into()
 }
@@ -552,7 +567,8 @@ impl Bytes {
 
     /// Get a slice of the given `range`.
     #[hax_lib::requires(range.start <= range.end && range.end <= self.0.len())]
-    #[hax_lib::ensures(|result| if range.end >= range.start {result.len() == range.end - range.start} else {result.len() == 0})]
+    #[hax_lib::ensures(|result| (if range.end >= range.start {result.len() == range.end - range.start} else {result.len() == 0}).to_prop().and(fstar!(
+        "result == Seq.slice self.Bertie_tls.Tls13utils.Byte_types._0._0 (v range.Core_models.Ops.Range.f_start) (v range.Core_models.Ops.Range.f_end)")))]
     pub(crate) fn raw_slice(&self, range: Range<usize>) -> &[U8] {
         &self.0[range]
     }
@@ -654,6 +670,14 @@ pub(crate) fn check(b: bool) -> Result<(), TLSError> {
     }
 }
 
+/// The value of the byte `x` as a `usize`. Unlike `Declassify`, the
+/// postcondition is visible to F* callers (hax exports trait
+/// implementations as opaque instances).
+#[hax_lib::ensures(|result| fstar!("v result == v x"))]
+pub(crate) fn u8_value(x: U8) -> usize {
+    x.declassify() as usize
+}
+
 /// Test if [Bytes] `b1` and `b2` have the same value.
 pub(crate) fn eq1(b1: U8, b2: U8) -> bool {
     b1.declassify() == b2.declassify()
@@ -700,7 +724,7 @@ FStar.Seq.lemma_eq_elim b1 b2)"#
 // TODO: This function should short-circuit once hax supports returns within loops
 /// Check if [U8] slices `b1` and `b2` are of the same
 /// length and agree on all positions.
-#[hax_lib::ensures(|result| !result || b1 == b2)]
+#[hax_lib::ensures(|result| fstar!("result <==> b1 == b2"))]
 pub(crate) fn eq_slice(b1: &[U8], b2: &[U8]) -> bool {
     if b1.len() != b2.len() {
         false
@@ -713,7 +737,8 @@ pub(crate) fn eq_slice(b1: &[U8], b2: &[U8]) -> bool {
                     j < i && j < b1.len() && j < b2.len(),
                     b1[j] == b2[j]
                 ))
-            ));
+            )
+            .and(hax_lib::implies(!b, fstar!("~(b1 == b2)"))));
             if !eq1(b1[i], b2[i]) {
                 b = false;
             };
@@ -750,8 +775,9 @@ pub(crate) fn check_eq_slice(b1: &[U8], b2: &[U8]) -> Result<(), TLSError> {
 /// length and agree on all positions, returning a [TLSError] otherwise.
 #[inline(always)]
 #[hax_lib::ensures(|result| match result {
-                                    Ok(_) => b2.len() >= end && b2.len() >= start && start <= end,
-                                    _ => true})]
+                                    Ok(_) => (b2.len() >= end && b2.len() >= start && start <= end).to_prop().and(
+                                        fstar!("b1 == Seq.slice b2 (v start) (v v_end)")),
+                                    _ => true.to_prop()})]
 pub(crate) fn check_eq_with_slice(
     b1: &[U8],
     b2: &[U8],
@@ -799,6 +825,9 @@ pub(crate) fn check_eq_option(b1: &Option<Bytes>, b2: &Option<Bytes>) -> Result<
 ///
 /// Returns `Ok(())` when they are equal, and a [`TLSError`] otherwise.
 #[hax_lib::requires(b1.len() > 0)]
+#[hax_lib::ensures(|result| match result {
+    Ok(_) => b2.len() % b1.len() == 0 && b2.len() >= b1.len(),
+    _ => true })]
 pub(crate) fn check_mem(b1: &[U8], b2: &[U8]) -> Result<(), TLSError> {
     #[allow(clippy::manual_is_multiple_of)]
     if b2.len() % b1.len() != 0 {
@@ -806,6 +835,7 @@ pub(crate) fn check_mem(b1: &[U8], b2: &[U8]) -> Result<(), TLSError> {
     } else {
         let mut b = false;
         for i in 0..(b2.len() / b1.len()) {
+            hax_lib::loop_invariant!(|_: usize| !b || b2.len() >= b1.len());
             if eq_slice(b1, &b2[i * b1.len()..(i + 1) * b1.len()]) {
                 b = true;
             }
@@ -854,8 +884,11 @@ pub(crate) fn encode_length_u8(bytes: &[U8]) -> Result<Bytes, TLSError> {
 /// big-endian length of `bytes` and the remainder equals `bytes`. Return a [TLSError] if
 /// the length of `bytes` exceeds what can be encoded in two bytes.
 #[hax_lib::ensures(|result| match result {
-                                    Result::Ok(lenb) => bytes.len() < 65536 && lenb.len() >= 2 && lenb.len() - 2 == bytes.len(),
-                                    _ => true})]
+                                    Result::Ok(lenb) => (bytes.len() < 65536 && lenb.len() >= 2 && lenb.len() - 2 == bytes.len()).to_prop().and(fstar!(
+    "let r = lenb.Bertie_tls.Tls13utils.Byte_types._0._0 in
+     256 * v (Seq.index r 0) + v (Seq.index r 1) == Seq.length bytes.Bertie_tls.Tls13utils.Byte_types._0._0 /\\
+     Seq.slice r 2 (Seq.length r) == bytes.Bertie_tls.Tls13utils.Byte_types._0._0")),
+                                    _ => true.to_prop()})]
 pub(crate) fn encode_length_u16(mut bytes: Bytes) -> Result<Bytes, TLSError> {
     let len = bytes.len();
     if len >= 65536 {
@@ -865,6 +898,11 @@ pub(crate) fn encode_length_u16(mut bytes: Bytes) -> Result<Bytes, TLSError> {
         let mut lenb = Bytes::new_alloc(2 + bytes.len());
         lenb.push(len[0]);
         lenb.push(len[1]);
+        #[cfg(hax)]
+        hax_lib::fstar!(
+            "FStar.Math.Lemmas.euclidean_division_definition (Seq.length bytes.Bertie_tls.Tls13utils.Byte_types._0._0) 256;
+             FStar.Seq.Properties.append_slices lenb.Bertie_tls.Tls13utils.Byte_types._0._0 bytes.Bertie_tls.Tls13utils.Byte_types._0._0"
+        );
         lenb.0.append(&mut bytes.0);
         Ok(lenb)
     }
@@ -900,8 +938,9 @@ pub(crate) fn encode_length_u24(bytes: &Bytes) -> Result<Bytes, TLSError> {
 /// empty or if the encoded length exceeds the length of the remainder of
 /// `bytes`.
 #[hax_lib::ensures(|result| match result {
-    Result::Ok(l) => bytes.len() >= 1 && bytes.len() - 1 >= l && l < 256,
-    _ => true
+    Result::Ok(l) => (bytes.len() >= 1 && bytes.len() - 1 >= l && l < 256).to_prop().and(fstar!(
+        "v l == v (Seq.index bytes 0)")),
+    _ => true.to_prop()
 })]
 pub(crate) fn length_u8_encoded(bytes: &[U8]) -> Result<usize, TLSError> {
     if bytes.is_empty() {
@@ -924,8 +963,9 @@ pub(crate) fn length_u8_encoded(bytes: &[U8]) -> Result<usize, TLSError> {
 /// `bytes`.
 #[inline(always)]
 #[hax_lib::ensures(|result| match result {
-    Result::Ok(l) => bytes.len() >= 2 && bytes.len() - 2 >= l && l < 65536,
-    _ => true
+    Result::Ok(l) => (bytes.len() >= 2 && bytes.len() - 2 >= l && l < 65536).to_prop().and(fstar!(
+        "v l == 256 * v (Seq.index bytes 0) + v (Seq.index bytes 1)")),
+    _ => true.to_prop()
 })]
 pub(crate) fn length_u16_encoded_slice(bytes: &[U8]) -> Result<usize, TLSError> {
     if bytes.len() < 2 {
@@ -950,8 +990,9 @@ pub(crate) fn length_u16_encoded_slice(bytes: &[U8]) -> Result<usize, TLSError> 
 /// `bytes`.
 #[inline(always)]
 #[hax_lib::ensures(|result| match result {
-    Result::Ok(l) => bytes.len() >= 2 && bytes.len() - 2 >= l && l < 65536,
-    _ => true
+    Result::Ok(l) => (bytes.len() >= 2 && bytes.len() - 2 >= l && l < 65536).to_prop().and(fstar!(
+        "v l == 256 * v (Seq.index bytes 0) + v (Seq.index bytes 1)")),
+    _ => true.to_prop()
 })]
 pub(crate) fn length_u16_encoded(bytes: &[U8]) -> Result<usize, TLSError> {
     length_u16_encoded_slice(bytes)
@@ -965,8 +1006,9 @@ pub(crate) fn length_u16_encoded(bytes: &[U8]) -> Result<usize, TLSError> {
 /// `bytes`.
 #[inline(always)]
 #[hax_lib::ensures(|result| match result {
-                                Result::Ok(l) => bytes.len() >= 3 && bytes.len() - 3 >= l && l < 16777216,
-                                _ => true
+                                Result::Ok(l) => (bytes.len() >= 3 && bytes.len() - 3 >= l && l < 16777216).to_prop().and(fstar!(
+        "v l == 65536 * v (Seq.index bytes 0) + 256 * v (Seq.index bytes 1) + v (Seq.index bytes 2)")),
+                                _ => true.to_prop()
                             })]
 pub(crate) fn length_u24_encoded(bytes: &[U8]) -> Result<usize, TLSError> {
     if bytes.len() < 3 {
@@ -985,8 +1027,9 @@ pub(crate) fn length_u24_encoded(bytes: &[U8]) -> Result<usize, TLSError> {
 }
 
 #[hax_lib::ensures(|result| match result {
-                                    Result::Ok(_) => bytes.len() >= 1 && bytes.len() <= 256,
-                                    _ => true})]
+                                    Result::Ok(_) => (bytes.len() >= 1 && bytes.len() <= 256).to_prop().and(fstar!(
+        "v (Seq.index bytes 0) == Seq.length bytes - 1")),
+                                    _ => true.to_prop()})]
 pub(crate) fn check_length_encoding_u8_slice(bytes: &[U8]) -> Result<(), TLSError> {
     if length_u8_encoded(bytes)? + 1 != bytes.len() {
         Err(parse_failed())
@@ -1009,8 +1052,9 @@ pub(crate) fn check_length_encoding_u8(bytes: &Bytes) -> Result<(), TLSError> {
 
 #[inline(always)]
 #[hax_lib::ensures(|result| match result {
-                                    Result::Ok(_) => bytes.len() >= 2 && bytes.len() <= 65537,
-                                    _ => true})]
+                                    Result::Ok(_) => (bytes.len() >= 2 && bytes.len() <= 65537).to_prop().and(fstar!(
+        "256 * v (Seq.index bytes 0) + v (Seq.index bytes 1) == Seq.length bytes - 2")),
+                                    _ => true.to_prop()})]
 pub(crate) fn check_length_encoding_u16_slice(bytes: &[U8]) -> Result<(), TLSError> {
     if length_u16_encoded(bytes)? + 2 != bytes.len() {
         Err(parse_failed())
@@ -1037,8 +1081,9 @@ pub(crate) fn check_length_encoding_u16(bytes: &Bytes) -> Result<(), TLSError> {
 /// Returns `Ok(())` if there are no bytes left, and a [`TLSError`] if there are
 /// more bytes in the `bytes`.
 #[hax_lib::ensures(|result| match result {
-                                Result::Ok(_) => bytes.len() >= 3 && bytes.len() <= 16777218,
-                                _ => true})]
+                                Result::Ok(_) => (bytes.len() >= 3 && bytes.len() <= 16777218).to_prop().and(fstar!(
+        "65536 * v (Seq.index bytes 0) + 256 * v (Seq.index bytes 1) + v (Seq.index bytes 2) == Seq.length bytes - 3")),
+                                _ => true.to_prop()})]
 pub(crate) fn check_length_encoding_u24(bytes: &[U8]) -> Result<(), TLSError> {
     if length_u24_encoded(bytes)? + 3 != bytes.len() {
         Err(parse_failed())

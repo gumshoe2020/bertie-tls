@@ -433,21 +433,20 @@ fn messages_without_tls13_version_are_outside_the_domain() {
     }
 }
 
-fn spec_key_share(h: &rfc8446_spec::Hello, group: [u8; 2]) -> Vec<u8> {
-    let data = &h.extensions.iter().find(|e| e.kind == 51).unwrap().data;
-    let mut at = if h.client { 2 } else { 0 };
-    loop {
-        let len = 256 * data[at + 2] as usize + data[at + 3] as usize;
-        if data[at..at + 2] == group {
-            return data[at + 4..at + 4 + len].to_vec();
-        }
-        at += 4 + len;
+fn spec_key_share(h: &rfc8446_spec::Hello, group: usize) -> Vec<u8> {
+    let data = rfc8446_spec::find(&h.extensions, 51).unwrap();
+    if h.client {
+        rfc8446_spec::client_share(&data[2..], group)
+            .unwrap()
+            .to_vec()
+    } else {
+        data[4..].to_vec()
     }
 }
 
 fn spec_host_name(h: &rfc8446_spec::Hello) -> Vec<u8> {
-    match h.extensions.iter().find(|e| e.kind == 0) {
-        Some(ext) => ext.data[5..].to_vec(),
+    match rfc8446_spec::find(&h.extensions, 0) {
+        Some(data) => rfc8446_spec::host_name(data).to_vec(),
         None => Vec::new(),
     }
 }
@@ -476,7 +475,7 @@ fn accepted_variants_return_spec_fields() {
         assert_eq!(random.declassify(), h.random);
         assert_eq!(sid.declassify(), h.session);
         assert_eq!(name.declassify(), spec_host_name(&h));
-        assert_eq!(share.declassify(), spec_key_share(&h, [0, 0x1d]));
+        assert_eq!(share.declassify(), spec_key_share(&h, 0x001d));
         assert!(ticket.is_none() && binder.is_none() && trunc == 0);
     }
     let mut long_session = server();
@@ -490,13 +489,13 @@ fn accepted_variants_return_spec_fields() {
         let message = HandshakeData::from(Bytes::from_slice(&wire));
         let (random, share) = parse_server_hello(&ALGORITHMS, &message).unwrap();
         assert_eq!(random.declassify(), h.random);
-        assert_eq!(share.declassify(), spec_key_share(&h, [0, 0x1d]));
+        assert_eq!(share.declassify(), spec_key_share(&h, 0x001d));
     }
 }
 
-// ---- Deviations: bertie accepts what RFC 8446 tells the receiver to reject ----
-// Each case below fails today. They are recorded in NOTES.md for a maintainer
-// decision; bertie is not changed in this phase (P3a design 4).
+// ---- Former deviations: bertie accepted what RFC 8446 tells the receiver to reject ----
+// Each case below failed at run 3 of P3a. Andrew decided to fix bertie; the
+// fixes are PR #101 (cases 1-14) and PR #102. The tests now pass.
 
 // RFC 8446:1549 legacy_session_id<0..32>; 4739–4743 decode_error.
 rejects!(ch_session_id_33_bytes, true, {

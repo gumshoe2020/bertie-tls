@@ -780,28 +780,31 @@ fn rfc8448_section3_hello_fields() {
         assert!(h.session.is_empty());
         assert_eq!(Bytes::from_slice(&h.suites).as_hex(), suites);
         assert_eq!(h.compression, [0]);
-        assert_eq!(h.extensions.len(), extensions.len());
+        let entries = rfc8446_spec::entries(&h.extensions);
+        assert_eq!(entries.len(), extensions.len());
         let message = HandshakeData::from(Bytes::from_slice(&bytes));
-        let spec_share = h.extensions.iter().find(|ext| ext.kind == 51).unwrap();
+        let spec_share = rfc8446_spec::find(&h.extensions, 51).unwrap();
         if client {
             let (actual_random, sid, name, key, ticket, binder, truncation) =
                 parse_client_hello(&TLS_AES_128_GCM_SHA256_X25519_RSA, &message).unwrap();
             assert_eq!(actual_random.declassify(), h.random);
             assert_eq!(sid.declassify(), h.session);
-            let sni = h.extensions.iter().find(|ext| ext.kind == 0).unwrap();
-            assert_eq!(name.declassify(), sni.data[5..]);
-            assert_eq!(key.declassify(), spec_share.data[6..]);
+            let sni = rfc8446_spec::find(&h.extensions, 0).unwrap();
+            assert_eq!(name.declassify(), rfc8446_spec::host_name(sni));
+            let spec_key = rfc8446_spec::client_share(&spec_share[2..], 0x001d).unwrap();
+            assert_eq!(key.declassify(), spec_key);
+            assert_eq!(spec_key, &spec_share[6..]);
             assert!(ticket.is_none() && binder.is_none());
             assert_eq!(truncation, 0);
         } else {
             let (actual_random, key) =
                 parse_server_hello(&TLS_AES_128_GCM_SHA256_X25519_RSA, &message).unwrap();
             assert_eq!(actual_random.declassify(), h.random);
-            assert_eq!(key.declassify(), spec_share.data[4..]);
+            assert_eq!(key.declassify(), spec_share[4..]);
         }
-        for (ext, (kind, data)) in h.extensions.iter().zip(extensions) {
-            assert_eq!(ext.kind, *kind);
-            assert_eq!(Bytes::from_slice(&ext.data).as_hex(), *data);
+        for ((ext_kind, ext_data), (kind, data)) in entries.iter().zip(extensions) {
+            assert_eq!(*ext_kind, *kind as usize);
+            assert_eq!(Bytes::from_slice(ext_data).as_hex(), *data);
         }
     }
 }
