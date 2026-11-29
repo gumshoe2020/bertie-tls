@@ -404,6 +404,12 @@ rejects!(
     ee_bertie_accepts,
     { with_byte(hex(RFC8448_ENCRYPTED_EXTENSIONS), 5, 0x21) }
 );
+rejects!(
+    ee_extensions_length_long,
+    ee_spec_rejects,
+    ee_bertie_accepts,
+    { with_byte(hex(RFC8448_ENCRYPTED_EXTENSIONS), 5, 0x23) }
+);
 
 // ---- Deviation audit: Certificate (RFC 8446:3565–3575) ----
 
