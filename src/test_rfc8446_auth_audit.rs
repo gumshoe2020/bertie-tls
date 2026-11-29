@@ -621,6 +621,17 @@ rejects!(
     certificate_bertie_accepts,
     { rfc_certificate_with(&entry(&rfc_cert(), &extensions(&[(51, "001d00020102")]))) }
 );
+rejects!(
+    cert_second_entry_contains_supported_groups,
+    certificate_spec_rejects,
+    certificate_bertie_accepts,
+    {
+        rfc_certificate_with(&concat(&[
+            &entry(&rfc_cert(), &[]),
+            &entry(&rfc_cert(), &extensions(&[(10, "0002001d")])),
+        ]))
+    }
+);
 
 // ---- Deviation audit: CertificateVerify (RFC 8446:3837–3840) ----
 
