@@ -334,7 +334,7 @@ PRs no longer commit `coverage/baseline.json` or a measured section in this docu
 recorded mode skips both committed-output equality checks. What stays committed:
 `formal-coverage.toml` (measurement scope/settings), `coverage/ci.json` (floor mode
 and data branch), this policy, historical explanations, tool pins and the
-`## Exceptions` table. Change a tool version and its pin together; there is no
+Exceptions table. Change a tool version and its pin together; there is no
 requirement to bundle version changes with measured numbers in one commit.
 
 Every main push publishes the completed measurement append-only as
