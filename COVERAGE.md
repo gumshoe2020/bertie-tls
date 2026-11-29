@@ -144,6 +144,41 @@ only against own code rose from 167 to 209. Tested lines fell from 253 to 251.
 The ratchet's unverified count fell from 714 to 713, comprising trusted lines
 (161 to 159) and lines classified as unverified (553 to 554).
 
+## RFC 8446 hello format specification (P3a)
+
+`tls13formats::rfc8446_spec` is compiled only for tests and hax. It is checked
+as an additional strict F* root and is reported as not shipped (TRUSTED.md,
+Specifications). Units with functional (RFC) contracts against it:
+
+- **M2 (extension level):**
+  - extension checks: `check_server_name`, `check_supported_versions`,
+    `check_supported_groups`, `check_signature_algorithms`,
+    `check_psk_key_exchange_modes`, `find_key_share`, `check_key_share_entries`,
+    `check_key_shares`, `check_server_supported_version`, `check_server_key_share`;
+  - list functions: `check_extension(s)`, `check_extensions_slice`,
+    `check_server_extension(s)`, `check_extension_present`, `merge_opts`,
+    `Extensions::merge`;
+  - builders: `build_server_name`, `supported_versions`,
+    `server_supported_version`, `supported_groups`, `signature_algorithms`,
+    `key_shares`, `server_key_shares`.
+- **M3 (hello level):**
+  - `parse_client_hello` (PSK off) and `parse_server_hello`: soundness against
+    `read` and `receiver_must_reject`, returned values equal to the spec's fields;
+  - `client_hello` and `server_hello` (PSK off): round trip against `well_formed`;
+  - their parts `check_client_hello_extensions`, `client_hello_extensions`,
+    `build_client_hello`, `build_server_hello`, `hello_body`, `hello_extensions`.
+
+Supporting value contracts:
+- `HandshakeData::from_bytes`, `next_handshake_message`, `as_handshake_message`;
+- `slice_range`, `Bytes::append`, `Bytes::new`, `new_alloc`, `bytes1`, `bytes2`,
+  `encode_length_u8`, `encode_length_u16`, `encode_length_u24`;
+- the length checks, `check_mem`, `Algorithms::check`.
+
+The coverage effect is recorded on `coverage-data` by CI. Kit v1.13.1 could not
+produce the recorded-floor verdict for this branch: the main floor already
+contains a negative unit size (`hash_empty`), which the kit's inventory check
+rejects. A hand comparison of the records is reported with the change.
+
 ## Meaning and limits
 
 “Proven” here sums the tool's `proven` and `proven-extracted` runtime categories;
@@ -291,7 +326,7 @@ python3 -m unittest discover -s /path/to/formal-coverage/ci/tests -v \
 For the local rebuilt toolchain, prefix verification with
 `BERTIE_DOCKER_TOOLS=/Users/gumshoe/src/bertie-toolchain`. It copies the project to
 `target/ci-logs/fstar/workspace`, fetches locked dependencies into a disposable
-cache, extracts frozen sources and checks nineteen strict F* roots. No proof patch,
+cache, extracts frozen sources and checks twenty strict F* roots. No proof patch,
 admission, lax check or checked cache is used. The original upstream snapshots
 remain in git as historical artifacts; they are not inputs to this verification.
 
