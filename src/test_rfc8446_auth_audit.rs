@@ -597,6 +597,12 @@ rejects!(
         rfc_certificate_with(&entry(&rfc_cert(), &hex("00050002")))
     }
 );
+rejects!(
+    cert_second_entry_truncated,
+    certificate_spec_rejects,
+    certificate_bertie_accepts,
+    { rfc_certificate_with(&concat(&[&entry(&rfc_cert(), &[]), &hex("000010")])) }
+);
 
 // ---- Deviation audit: CertificateVerify (RFC 8446:3837–3840) ----
 
