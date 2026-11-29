@@ -392,6 +392,12 @@ rejects!(
 rejects!(ee_truncated_header, ee_spec_rejects, ee_bertie_accepts, {
     hex("080000")
 });
+rejects!(
+    ee_without_extensions_length,
+    ee_spec_rejects,
+    ee_bertie_accepts,
+    { handshake(8, &[]) }
+);
 
 // ---- Deviation audit: Certificate (RFC 8446:3565–3575) ----
 
