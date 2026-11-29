@@ -1,3 +1,5 @@
+#[cfg(hax)]
+use hax_lib::ToProp;
 #[cfg(feature = "hax-pv")]
 use hax_lib::{proverif, pv_constructor};
 
@@ -726,14 +728,27 @@ impl Algorithms {
 
     /// Check the ciphersuite in `bytes` against this ciphersuite.
     #[hax_lib::ensures(|result| match result {
-                                    Result::Ok(len) => bytes.len() >= len && len < 65538,
-                                    _ => true
+                                    Result::Ok(len) => (bytes.len() >= len && len < 65538).to_prop().and(fstar!(
+    "Seq.length bytes >= 2 /\\ v len == 2 + 256 * v (Seq.index bytes 0) + v (Seq.index bytes 1) /\\
+     v len >= 4 /\\ (v len - 2) % 2 == 0 /\\
+     (match impl_5__ciphersuite self with
+      | Core_models.Result.Result_Ok cs ->
+        exists (j: nat). 2 + 2 * (j + 1) <= v len /\\
+          Seq.slice bytes (2 + 2 * j) (2 + 2 * (j + 1)) == cs.Bertie_tls.Tls13utils.Byte_types._0._0
+      | _ -> False)")),
+                                    _ => true.to_prop()
                                 })]
     pub(crate) fn check(&self, bytes: &[U8]) -> Result<usize, TLSError> {
         let len = length_u16_encoded(bytes)?;
         let cs = self.ciphersuite()?;
         let csl = &bytes[2..2 + len];
         check_mem(cs.as_raw(), csl)?;
+        #[cfg(hax)]
+        hax_lib::fstar!(
+            "introduce forall (j: nat). 2 * (j + 1) <= v len ==>
+                 Seq.slice csl (2 * j) (2 * (j + 1)) == Seq.slice bytes (2 + 2 * j) (2 + 2 * (j + 1))
+             with introduce _ ==> _ with _. Seq.slice_slice bytes 2 (2 + v len) (2 * j) (2 * (j + 1))"
+        );
         Ok(len + 2)
     }
 }
