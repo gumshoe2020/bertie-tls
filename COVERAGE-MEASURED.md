@@ -2,16 +2,16 @@
 
 | Security runtime | Lines | Share |
 | --- | ---: | ---: |
-| proven | 4171 | 81.24% |
-| tested | 251 | 4.89% |
-| unverified | 712 | 13.87% |
+| proven | 4185 | 81.29% |
+| tested | 251 | 4.88% |
+| unverified | 712 | 13.83% |
 
-Total: **5134** first-party security runtime SLoC. Proven includes explicitly labelled
-`proven-extracted` hax credit (4171 lines); Verus proven: 0 lines.
+Total: **5148** first-party security runtime SLoC. Proven includes explicitly labelled
+`proven-extracted` hax credit (4185 lines); Verus proven: 0 lines.
 
-Proof-to-code ratio: **0.33** (1359 proof SLoC / 4171 proven + proven-extracted runtime SLoC); informational, never blocking.
+Proof-to-code ratio: **0.48** (2007 proof SLoC / 4185 proven + proven-extracted runtime SLoC); informational, never blocking.
 
-Proof components: 950 hax annotation SLoC, 353 standalone `cfg(hax)` proof-code SLoC, and 353 inline `cfg(hax)` SLoC (overlaps count once). F* models: 1 SLoC of trusted assumptions, excluded from the ratio.
+Proof components: 1611 hax annotation SLoC, 353 standalone `cfg(hax)` proof-code SLoC, and 453 inline `cfg(hax)` SLoC (overlaps count once). F* models: 1 SLoC of trusted assumptions, excluded from the ratio.
 
 | Module | Proven runtime | Proof SLoC | Proof / proven runtime |
 | --- | ---: | ---: | ---: |
@@ -30,9 +30,9 @@ Proof components: 950 hax annotation SLoC, 353 standalone `cfg(hax)` proof-code 
 | bertie_tls::tls13crypto::Algorithms | 115 | 13 | 0.11 |
 | bertie_tls::tls13crypto::HashAlgorithm | 12 | 2 | 0.17 |
 | bertie_tls::tls13crypto::backend | 0 | 26 | n/a |
-| bertie_tls::tls13formats | 885 | 73 | 0.08 |
+| bertie_tls::tls13formats | 893 | 684 | 0.77 |
 | bertie_tls::tls13formats::ContentType | 9 | 0 | 0.00 |
-| bertie_tls::tls13formats::Extensions | 8 | 0 | 0.00 |
+| bertie_tls::tls13formats::Extensions | 8 | 6 | 0.75 |
 | bertie_tls::tls13formats::Transcript | 53 | 1 | 0.02 |
 | bertie_tls::tls13formats::handshake_data | 94 | 4 | 0.04 |
 | bertie_tls::tls13formats::handshake_data::HandshakeData | 76 | 13 | 0.17 |
@@ -43,11 +43,11 @@ Proof components: 950 hax annotation SLoC, 353 standalone `cfg(hax)` proof-code 
 | bertie_tls::tls13keyscheduler::key_schedule::TLSkeyscheduler | 28 | 22 | 0.79 |
 | bertie_tls::tls13record | 252 | 6 | 0.02 |
 | bertie_tls::tls13record::DuplexCipherStateH | 13 | 0 | 0.00 |
-| bertie_tls::tls13utils | 301 | 125 | 0.42 |
+| bertie_tls::tls13utils | 304 | 150 | 0.49 |
 | bertie_tls::tls13utils::<constC:usize>From<&[u8 ; C]>forBytes | 0 | 1 | n/a |
 | bertie_tls::tls13utils::<constC:usize>From<[u8 ; C]>forBytes | 0 | 1 | n/a |
 | bertie_tls::tls13utils::AppData | 9 | 0 | 0.00 |
-| bertie_tls::tls13utils::Bytes | 90 | 44 | 0.49 |
+| bertie_tls::tls13utils::Bytes | 93 | 50 | 0.54 |
 | bertie_tls::tls13utils::From<&[u8]>forBytes | 0 | 5 | n/a |
 | bertie_tls::tls13utils::From<Bytes>forAppData | 3 | 0 | 0.00 |
 | bertie_tls::tls13utils::From<Vec<u8>>forBytes | 0 | 1 | n/a |
@@ -57,9 +57,9 @@ Proof components: 950 hax annotation SLoC, 353 standalone `cfg(hax)` proof-code 
 
 | Contract depth | Lines | Share of proven lines |
 | --- | ---: | ---: |
-| safety-only | 3679 | 88.20% |
-| functional, checked only against own code | 209 | 5.01% |
-| functional | 283 | 6.78% |
+| safety-only | 3381 | 80.79% |
+| functional, checked only against own code | 209 | 4.99% |
+| functional | 595 | 14.22% |
 
 Safety-only means proven free of panics, overflows and out-of-bounds access, including length and range facts; it says nothing about what the code computes.
 
