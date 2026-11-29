@@ -588,6 +588,15 @@ rejects!(
         rfc_certificate_with(&e)
     }
 );
+rejects!(
+    cert_entry_extension_data_overruns_block,
+    certificate_spec_rejects,
+    certificate_bertie_accepts,
+    {
+        // An extension inside the entry's block declares 2 bytes and has 0.
+        rfc_certificate_with(&entry(&rfc_cert(), &hex("00050002")))
+    }
+);
 
 // ---- Deviation audit: CertificateVerify (RFC 8446:3837–3840) ----
 
