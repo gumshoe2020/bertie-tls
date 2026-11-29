@@ -462,6 +462,12 @@ rejects!(
     ee_bertie_accepts,
     { ee(&concat(&[&rfc_ee_list(), &extensions(&[(41, "0000")])])) }
 );
+rejects!(
+    ee_contains_supported_versions,
+    ee_spec_rejects,
+    ee_bertie_accepts,
+    { ee(&concat(&[&rfc_ee_list(), &extensions(&[(43, "0304")])])) }
+);
 
 // ---- Deviation audit: Certificate (RFC 8446:3565–3575) ----
 
