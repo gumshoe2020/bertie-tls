@@ -247,9 +247,14 @@ totals silently absorbed it as −9. Proof lines now count only lines that also 
 the run, and the ratchet rejects records with impossible counts. Units with blank lines inside hax proof
 attributes gain lines (`hash_empty`: 4 runtime lines, 77 inline proof lines).
 
+**formal-coverage v1.13.3 (2026-11-29).** The ratchet reads exceptions only from a line that is exactly
+`## Exceptions`. Before, an inline mention of that text in this file's policy section came first, so the table was
+never read (fixed on the bertie side in #105). A failing ratchet now says why no exception applied. No measurement
+change.
+
 ## Reproduction and pins
 
-- formal-coverage v1.13.2, public commit `9f28c8bf76bd8dc027961c2a2b08190db9ace723`.
+- formal-coverage v1.13.3, public commit `ac32ffc1b09f9ee433c3f8ea608ffd00d3777fc6`.
   All three shared CI actions pin this commit, which also pins the measurement tool.
 - ProVerif `2.05`, official source
   `https://bblanche.gitlabpages.inria.fr/proverif/proverif2.05.tar.gz`,
