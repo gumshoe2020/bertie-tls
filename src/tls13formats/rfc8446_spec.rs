@@ -622,6 +622,299 @@ pub(crate) fn well_formed(h: &Hello) -> bool {
         && unique_extension_types(list)
 }
 
+// ---- P3b: EncryptedExtensions, Certificate, CertificateVerify, Finished ----
+//
+// The server authenticates with an X.509 certificate (the default type,
+// RFC 8446:3612–3614,3707–3708); no client authentication, PSK or 0-RTT.
+// Out of scope: CertificateRequest and the client's Certificate and
+// CertificateVerify (no client auth), NewSessionTicket, KeyUpdate,
+// EndOfEarlyData, RawPublicKey certificates (RFC 7250), and the contents of
+// OCSP/SCT CertificateEntry extensions (read as opaque Extension envelopes).
+//
+// State-dependent, not checked here: EncryptedExtensions and Certificate
+// extensions answer ones the client offered (RFC 8446:1988–1992,3604–3605);
+// the CertificateVerify algorithm was offered in signature_algorithms
+// (3901–3904) and matches the certificate key (3911–3912); the signature
+// verifies (3931–3937); verify_data has Hash.length bytes and the right value
+// (3951–3953,3993); certificate chain validation (3783–3785).
+
+/// Handshake message types of the messages read below (RFC 8446:1351–1364).
+pub(crate) const ENCRYPTED_EXTENSIONS: u8 = 8;
+pub(crate) const CERTIFICATE: u8 = 11;
+pub(crate) const CERTIFICATE_VERIFY: u8 = 15;
+pub(crate) const FINISHED: u8 = 20;
+
+/// The body of a handshake message of type `msg_type` whose uint24 length is
+/// exactly the body length (RFC 8446:1364–1384).
+pub(crate) fn handshake_body(bytes: &[u8], msg_type: u8) -> Option<&[u8]> {
+    if bytes.len() < 4 || bytes[0] != msg_type || uint24(&bytes[1..bytes.len()]) != bytes.len() - 4
+    {
+        None
+    } else {
+        Some(&bytes[4..bytes.len()])
+    }
+}
+
+/// `list` is a sequence of Extension envelopes (RFC 8446:1914–1919): a type,
+/// then exactly its extension_data<0..2^16-1>, read as opaque bytes.
+/// miTLS:644–663,696–706 corrected to bound unknown data only once.
+#[hax_lib::decreases(list.len().to_int())]
+pub(crate) fn envelopes_valid(list: &[u8]) -> bool {
+    if list.is_empty() {
+        true
+    } else if list.len() < 4 {
+        false
+    } else {
+        let n = uint16(&list[2..list.len()]);
+        n <= list.len() - 4 && envelopes_valid(&list[4 + n..list.len()])
+    }
+}
+
+// Extension types bertie recognizes, as for the ServerHello above
+// (RFC 8446:1997–2001 binds the receiver only for these): 0, 10, 13, 41, 43,
+// 45, 51. The table at RFC 8446:2007–2052 allows server_name (0) and
+// supported_groups (10) in EncryptedExtensions; a CertificateEntry allows only
+// status_request (5) and signed_certificate_timestamp (18), so none of them.
+pub(crate) fn recognized_but_not_allowed(msg_type: u8, kind: usize) -> bool {
+    let recognized = kind == 0
+        || kind == 10
+        || kind == 13
+        || kind == 41
+        || kind == 43
+        || kind == 45
+        || kind == 51;
+    let allowed = msg_type == ENCRYPTED_EXTENSIONS && (kind == 0 || kind == 10);
+    recognized && !allowed
+}
+
+/// `list` holds an extension RFC 8446:1997–2001 forbids in a `msg_type` block.
+#[hax_lib::decreases(list.len().to_int())]
+pub(crate) fn has_illegal_extension(msg_type: u8, list: &[u8]) -> bool {
+    if list.len() < 4 {
+        false
+    } else {
+        let n = uint16(&list[2..list.len()]);
+        if n > list.len() - 4 {
+            false
+        } else {
+            recognized_but_not_allowed(msg_type, uint16(list))
+                || has_illegal_extension(msg_type, &list[4 + n..list.len()])
+        }
+    }
+}
+
+/// RFC 8446:3326–3328, miTLS:1177.
+pub(crate) struct EncryptedExtensions {
+    /// The `extensions` vector content, validated by `envelopes_valid`.
+    pub(crate) extensions: Vec<u8>,
+}
+
+/// EncryptedExtensions: extensions<0..2^16-1> filling the body exactly.
+pub(crate) fn read_encrypted_extensions(bytes: &[u8]) -> Option<EncryptedExtensions> {
+    match handshake_body(bytes, ENCRYPTED_EXTENSIONS) {
+        None => None,
+        Some(body) => {
+            if exact_vector16(body) && envelopes_valid(&body[2..body.len()]) {
+                Some(EncryptedExtensions {
+                    extensions: body[2..body.len()].to_vec(),
+                })
+            } else {
+                None
+            }
+        }
+    }
+}
+
+/// RFC 8446:3321–3324 (the client checks EncryptedExtensions for forbidden
+/// extensions) with 1997–2001 (recognized types not allowed in EE).
+pub(crate) fn encrypted_extensions_must_reject(ee: &EncryptedExtensions) -> bool {
+    has_illegal_extension(ENCRYPTED_EXTENSIONS, ee.extensions.as_slice())
+}
+
+/// Sender grammar: one extension per type (RFC 8446:2083–2084).
+pub(crate) fn encrypted_extensions_well_formed(ee: &EncryptedExtensions) -> bool {
+    !encrypted_extensions_must_reject(ee) && unique_extension_types(ee.extensions.as_slice())
+}
+
+/// RFC 8446:3571–3575, miTLS:1189–1192 (X.509 entries only).
+pub(crate) struct Certificate {
+    pub(crate) request_context: Vec<u8>,
+    /// The `certificate_list` content, validated by `every_entry`.
+    pub(crate) entries: Vec<u8>,
+}
+
+/// What `every_entry` checks of each CertificateEntry's extension block.
+#[derive(Clone, Copy)]
+pub(crate) enum EntryRule {
+    /// A sequence of Extension envelopes (the grammar).
+    Envelopes,
+    /// No recognized extension that a Certificate may not carry.
+    Legal,
+    /// One extension per type.
+    Unique,
+}
+
+fn entry_extensions_satisfy(rule: EntryRule, block: &[u8]) -> bool {
+    match rule {
+        EntryRule::Envelopes => envelopes_valid(block),
+        EntryRule::Legal => !has_illegal_extension(CERTIFICATE, block),
+        EntryRule::Unique => unique_extension_types(block),
+    }
+}
+
+/// `entries` is a sequence of CertificateEntry (RFC 8446:3565–3570,
+/// miTLS:1184–1187): cert_data<1..2^24-1>, then extensions<0..2^16-1>, and
+/// every extension block satisfies `rule`.
+#[hax_lib::decreases(entries.len().to_int())]
+pub(crate) fn every_entry(rule: EntryRule, entries: &[u8]) -> bool {
+    if entries.is_empty() {
+        true
+    } else if entries.len() < 3 {
+        false
+    } else {
+        let n = uint24(entries);
+        if n == 0 || n > entries.len() - 3 {
+            false
+        } else {
+            let rest = &entries[3 + n..entries.len()];
+            if rest.len() < 2 {
+                false
+            } else {
+                let m = uint16(rest);
+                m <= rest.len() - 2
+                    && entry_extensions_satisfy(rule, &rest[2..2 + m])
+                    && every_entry(rule, &rest[2 + m..rest.len()])
+            }
+        }
+    }
+}
+
+/// The cert_data of the first CertificateEntry: the sender's (end-entity)
+/// certificate (RFC 8446:3615–3616,3631–3632).
+pub(crate) fn first_cert_data(entries: &[u8]) -> Option<&[u8]> {
+    if entries.len() < 3 {
+        None
+    } else {
+        let n = uint24(entries);
+        if n > entries.len() - 3 {
+            None
+        } else {
+            Some(&entries[3..3 + n])
+        }
+    }
+}
+
+/// Certificate: certificate_request_context<0..2^8-1>, then
+/// certificate_list<0..2^24-1>, filling the body exactly.
+pub(crate) fn read_certificate(bytes: &[u8]) -> Option<Certificate> {
+    match handshake_body(bytes, CERTIFICATE) {
+        None => None,
+        Some(body) => {
+            if body.is_empty() || body[0] as usize > body.len() - 1 {
+                return None;
+            }
+            let context_len = body[0] as usize;
+            let list = &body[1 + context_len..body.len()];
+            if list.len() < 3 || uint24(list) != list.len() - 3 {
+                return None;
+            }
+            let entries = &list[3..list.len()];
+            if every_entry(EntryRule::Envelopes, entries) {
+                Some(Certificate {
+                    request_context: body[1..1 + context_len].to_vec(),
+                    entries: entries.to_vec(),
+                })
+            } else {
+                None
+            }
+        }
+    }
+}
+
+/// RFC 8446:3787–3788: an empty server Certificate is a decode_error.
+/// RFC 8446:1997–2001: a recognized extension a CertificateEntry may not carry.
+pub(crate) fn certificate_must_reject(c: &Certificate) -> bool {
+    c.entries.is_empty() || !every_entry(EntryRule::Legal, c.entries.as_slice())
+}
+
+/// Sender grammar: the server's certificate_request_context is empty
+/// (RFC 8446:3592–3594), the list is non-empty (3649), and each extension
+/// block has one extension per type (2083–2084).
+pub(crate) fn certificate_well_formed(c: &Certificate) -> bool {
+    !certificate_must_reject(c)
+        && c.request_context.is_empty()
+        && every_entry(EntryRule::Unique, c.entries.as_slice())
+}
+
+/// RFC 8446:3837–3840, miTLS:1194–1197.
+pub(crate) struct CertificateVerify {
+    pub(crate) algorithm: usize,
+    pub(crate) signature: Vec<u8>,
+}
+
+/// CertificateVerify: SignatureScheme algorithm (uint16), then
+/// signature<0..2^16-1>, filling the body exactly.
+pub(crate) fn read_certificate_verify(bytes: &[u8]) -> Option<CertificateVerify> {
+    match handshake_body(bytes, CERTIFICATE_VERIFY) {
+        None => None,
+        Some(body) => {
+            if body.len() >= 4 && exact_vector16(&body[2..body.len()]) {
+                Some(CertificateVerify {
+                    algorithm: uint16(body),
+                    signature: body[4..body.len()].to_vec(),
+                })
+            } else {
+                None
+            }
+        }
+    }
+}
+
+/// No RFC 8446 text tells the receiver to reject a CertificateVerify from that
+/// message alone: the algorithm and signature checks need earlier messages.
+pub(crate) fn certificate_verify_must_reject(_cv: &CertificateVerify) -> bool {
+    false
+}
+
+/// Sender rules (RFC 8446:3913–3916): RSA signatures use RSASSA-PSS, and no
+/// SHA-1 scheme is used. Excluded: rsa_pkcs1_sha1 (0x0201), ecdsa_sha1
+/// (0x0203), rsa_pkcs1_sha256/384/512 (0x0401, 0x0501, 0x0601) (2307–2310,2331–2333,2415–2422).
+pub(crate) fn certificate_verify_well_formed(cv: &CertificateVerify) -> bool {
+    let a = cv.algorithm;
+    a != 0x0201 && a != 0x0203 && a != 0x0401 && a != 0x0501 && a != 0x0601
+}
+
+/// RFC 8446:3992–3994, miTLS:1203–1214.
+pub(crate) struct Finished {
+    pub(crate) verify_data: Vec<u8>,
+}
+
+/// Finished: verify_data is the whole body. Its length, Hash.length, depends
+/// on the negotiated cipher suite, so it is not checked here. A plain `match`
+/// (not `Option::map` with a closure) keeps the extracted F* first order.
+#[allow(clippy::manual_map)]
+pub(crate) fn read_finished(bytes: &[u8]) -> Option<Finished> {
+    match handshake_body(bytes, FINISHED) {
+        None => None,
+        Some(body) => Some(Finished {
+            verify_data: body.to_vec(),
+        }),
+    }
+}
+
+/// The receiver checks verify_data against the key schedule (RFC 8446:
+/// 3951–3953): state-dependent, so nothing is rejected from the message alone.
+pub(crate) fn finished_must_reject(_f: &Finished) -> bool {
+    false
+}
+
+/// The only sender rule, verify_data of Hash.length bytes (3993), needs the
+/// cipher suite; every Finished that reads is well formed as far as one
+/// message shows.
+pub(crate) fn finished_well_formed(_f: &Finished) -> bool {
+    true
+}
+
 /// The extensions of a valid list as (type, body) pairs, for tests.
 #[cfg(test)]
 pub(crate) fn entries(list: &[u8]) -> Vec<(usize, Vec<u8>)> {
