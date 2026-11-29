@@ -369,14 +369,6 @@ pub(crate) fn u16_as_be_bytes(val: U16) -> [U8; 2] {
     [U8((val >> 8) as u8), U8(val as u8)]
 }
 
-pub(crate) fn u32_as_be_bytes(val: U32) -> [U8; 4] {
-    #[cfg(not(feature = "secret_integers"))]
-    let val = val.to_be_bytes();
-    #[cfg(feature = "secret_integers")]
-    let val = val.0.to_be_bytes();
-    [U8(val[0]), U8(val[1]), U8(val[2]), U8(val[3])]
-}
-
 pub(crate) fn u32_from_be_bytes(val: [U8; 4]) -> U32 {
     #[cfg(not(feature = "secret_integers"))]
     let val = u32::from_be_bytes(val);
@@ -398,7 +390,9 @@ pub(crate) fn bytes(x: &[u8]) -> Bytes {
     x.into()
 }
 
-#[hax_lib::ensures(|result| result.len() == 1)]
+#[hax_lib::ensures(|result| (result.len() == 1).to_prop().and(fstar!(
+    "Seq.index result.Bertie_tls.Tls13utils.Byte_types._0._0 0 == x"
+)))]
 pub(crate) fn bytes1(x: u8) -> Bytes {
     [x].into()
 }
@@ -509,12 +503,14 @@ fn check_eq_inner(b1: &Bytes, b2: &Bytes) -> Result<(), TLSError> {
 impl Bytes {
     /// Create new [`Bytes`].
     #[hax_lib::pv_constructor]
+    #[hax_lib::ensures(|result| result.0.len() == 0)]
     pub(crate) fn new() -> Bytes {
         Bytes(Vec::new())
     }
 
     /// Create new [`Bytes`].
-    #[hax_lib::ensures(|result| result.0.len() == 0)]
+    #[hax_lib::ensures(|result| (result.0.len() == 0).to_prop().and(fstar!(
+        "result.Bertie_tls.Tls13utils.Byte_types._0._0 == Seq.empty")))]
     pub(crate) fn new_alloc(len: usize) -> Bytes {
         Bytes(Vec::with_capacity(len))
     }
@@ -551,7 +547,9 @@ impl Bytes {
     }
 
     /// Extend `self` with the bytes `x`.
-    #[hax_lib::ensures(|_| future(self).0.len().lift() == self.0.len().lift() + x.0.len().lift())]
+    #[hax_lib::ensures(|_| (future(self).0.len().lift() == self.0.len().lift() + x.0.len().lift()).to_prop().and(fstar!(
+        "self_e_future.Bertie_tls.Tls13utils.Byte_types._0._0 == Seq.append self.Bertie_tls.Tls13utils.Byte_types._0._0 x.Bertie_tls.Tls13utils.Byte_types._0._0"
+    )))]
     #[hax_lib::requires(self.0.len().lift() + x.0.len().lift() <= usize::MAX.lift())]
     pub(crate) fn append(&mut self, mut x: Bytes) {
         self.0.append(&mut x.0)
@@ -575,9 +573,10 @@ impl Bytes {
 
     /// Get a new copy of the given `range` as [`Bytes`].
     #[hax_lib::requires(range.start <= range.end && range.end <= self.0.len())]
-    #[hax_lib::ensures(|result| if range.end >= range.start {result.0.len() == range.end - range.start} else {result.0.len() == 0})]
+    #[hax_lib::ensures(|result| (if range.end >= range.start {result.0.len() == range.end - range.start} else {result.0.len() == 0}).to_prop().and(fstar!(
+        "result.Bertie_tls.Tls13utils.Byte_types._0._0 == Seq.slice self.Bertie_tls.Tls13utils.Byte_types._0._0 (v range.Core_models.Ops.Range.f_start) (v range.Core_models.Ops.Range.f_end)")))]
     pub(crate) fn slice_range(&self, range: Range<usize>) -> Bytes {
-        self.0[range].into()
+        Bytes::from_raw(&self.0[range])
     }
 
     /// Get a new copy of the given range `[start..start+len]` as [`Bytes`].
@@ -826,8 +825,10 @@ pub(crate) fn check_eq_option(b1: &Option<Bytes>, b2: &Option<Bytes>) -> Result<
 /// Returns `Ok(())` when they are equal, and a [`TLSError`] otherwise.
 #[hax_lib::requires(b1.len() > 0)]
 #[hax_lib::ensures(|result| match result {
-    Ok(_) => b2.len() % b1.len() == 0 && b2.len() >= b1.len(),
-    _ => true })]
+    Ok(_) => (b2.len() % b1.len() == 0 && b2.len() >= b1.len()).to_prop().and(fstar!(
+        "exists (j: nat). (j + 1) * Seq.length b1 <= Seq.length b2 /\\
+           Seq.slice b2 (j * Seq.length b1) ((j + 1) * Seq.length b1) == b1")),
+    _ => true.to_prop() })]
 pub(crate) fn check_mem(b1: &[U8], b2: &[U8]) -> Result<(), TLSError> {
     #[allow(clippy::manual_is_multiple_of)]
     if b2.len() % b1.len() != 0 {
@@ -835,7 +836,12 @@ pub(crate) fn check_mem(b1: &[U8], b2: &[U8]) -> Result<(), TLSError> {
     } else {
         let mut b = false;
         for i in 0..(b2.len() / b1.len()) {
-            hax_lib::loop_invariant!(|_: usize| !b || b2.len() >= b1.len());
+            hax_lib::loop_invariant!(|_: usize| (!b || b2.len() >= b1.len()).to_prop().and(
+                fstar!(
+                    "b ==> (exists (j: nat). (j + 1) * Seq.length b1 <= Seq.length b2 /\\
+                          Seq.slice b2 (j * Seq.length b1) ((j + 1) * Seq.length b1) == b1)"
+                )
+            ));
             if eq_slice(b1, &b2[i * b1.len()..(i + 1) * b1.len()]) {
                 b = true;
             }
@@ -857,7 +863,9 @@ pub(crate) fn check_mem(b1: &[U8], b2: &[U8]) -> Result<(), TLSError> {
 #[hax_lib::ensures(|result| match result {
     Result::Ok(lenb) => (bytes.len() < 256 && lenb.len() >= 1 && lenb.len() - 1 == bytes.len())
         .to_prop().and(fstar!(
-            "lenb.Bertie_tls.Tls13utils.Byte_types._0._0 == Seq.append (Seq.create 1 (mk_u8 (Seq.length bytes % 256))) bytes"
+            "lenb.Bertie_tls.Tls13utils.Byte_types._0._0 == Seq.append (Seq.create 1 (mk_u8 (Seq.length bytes % 256))) bytes /\\
+             v (Seq.index lenb.Bertie_tls.Tls13utils.Byte_types._0._0 0) == Seq.length bytes /\\
+             Seq.slice lenb.Bertie_tls.Tls13utils.Byte_types._0._0 1 (Seq.length lenb.Bertie_tls.Tls13utils.Byte_types._0._0) == bytes"
         )),
     Result::Err(e) => (bytes.len() >= 256 && e == PAYLOAD_TOO_LONG).to_prop(),
 })]
@@ -874,6 +882,11 @@ pub(crate) fn encode_length_u8(bytes: &[U8]) -> Result<Bytes, TLSError> {
         );
         lenb.push(U8(len as u8));
         lenb.0.extend_from_slice(bytes);
+        #[cfg(hax)]
+        hax_lib::fstar!(
+            "FStar.Math.Lemmas.small_mod (Seq.length bytes) 256;
+             FStar.Seq.Properties.append_slices (Seq.create 1 (mk_u8 (Seq.length bytes % 256))) bytes"
+        );
         Ok(lenb)
     }
 }
@@ -914,18 +927,28 @@ pub(crate) fn encode_length_u16(mut bytes: Bytes) -> Result<Bytes, TLSError> {
 /// big-endian length of `bytes` and the remainder equals `bytes`. Return a [TLSError] if
 /// the length of `bytes` exceeds what can be encoded in three bytes.
 #[hax_lib::ensures(|result| match result {
-                                    Result::Ok(lenb) => bytes.len() < 16777216 && lenb.len() >= 3 && lenb.len() - 3 == bytes.len(),
-                                    _ => true})]
+                                    Result::Ok(lenb) => (bytes.len() < 16777216 && lenb.len() >= 3 && lenb.len() - 3 == bytes.len()).to_prop().and(fstar!(
+    "let r = lenb.Bertie_tls.Tls13utils.Byte_types._0._0 in
+     65536 * v (Seq.index r 0) + 256 * v (Seq.index r 1) + v (Seq.index r 2) == Seq.length bytes.Bertie_tls.Tls13utils.Byte_types._0._0 /\\
+     Seq.slice r 3 (Seq.length r) == bytes.Bertie_tls.Tls13utils.Byte_types._0._0")),
+                                    _ => true.to_prop()})]
 pub(crate) fn encode_length_u24(bytes: &Bytes) -> Result<Bytes, TLSError> {
     let len = bytes.len();
     if len >= 16777216 {
         Err(PAYLOAD_TOO_LONG)
     } else {
-        let len = u32_as_be_bytes(U32(len as u32));
+        // The three low bytes of `len`, big-endian, written with shifts so F*
+        // sees their values (u32::to_be_bytes is opaque in the hax library).
         let mut lenb = Bytes::new_alloc(3 + bytes.len());
-        lenb.push(len[1]);
-        lenb.push(len[2]);
-        lenb.push(len[3]);
+        lenb.push(U8((len >> 16) as u8));
+        lenb.push(U8((len >> 8) as u8));
+        lenb.push(U8(len as u8));
+        #[cfg(hax)]
+        hax_lib::fstar!(
+            "FStar.Math.Lemmas.euclidean_division_definition (v len) 256;
+             FStar.Math.Lemmas.euclidean_division_definition (v len / 256) 256;
+             FStar.Seq.Properties.append_slices lenb.Bertie_tls.Tls13utils.Byte_types._0._0 bytes.Bertie_tls.Tls13utils.Byte_types._0._0"
+        );
         lenb.extend_from_slice(bytes);
         Ok(lenb)
     }
@@ -1069,8 +1092,10 @@ pub(crate) fn check_length_encoding_u16_slice(bytes: &[U8]) -> Result<(), TLSErr
 /// Returns `Ok(())` if there are no bytes left, and a [`TLSError`] if there are
 /// more bytes in the `bytes`.
 #[hax_lib::ensures(|result| match result {
-                                Result::Ok(_) => bytes.len() >= 2 && bytes.len() <= 65537,
-                                _ => true})]
+                                Result::Ok(_) => (bytes.len() >= 2 && bytes.len() <= 65537).to_prop().and(fstar!(
+        "let r = bytes.Bertie_tls.Tls13utils.Byte_types._0._0 in
+         256 * v (Seq.index r 0) + v (Seq.index r 1) == Seq.length r - 2")),
+                                _ => true.to_prop()})]
 pub(crate) fn check_length_encoding_u16(bytes: &Bytes) -> Result<(), TLSError> {
     check_length_encoding_u16_slice(bytes.as_raw())
 }
@@ -1145,6 +1170,20 @@ mod tests {
             let encoded = u16_as_be_bytes(U16(val));
             assert_eq!(encoded.map(|byte| byte.declassify()), val.to_be_bytes());
         }
+    }
+
+    #[test]
+    fn u24_encoder_matches_to_be_bytes() {
+        for len in [0usize, 1, 0xff, 0x100, 0x1234, 0xffff, 0x10000, 0x12345] {
+            let payload = Bytes::zeroes(len);
+            let encoded = encode_length_u24(&payload).unwrap();
+            assert_eq!(encoded.len(), len + 3);
+            assert_eq!(encoded.declassify()[..3], (len as u32).to_be_bytes()[1..]);
+        }
+        assert_eq!(
+            encode_length_u24(&Bytes::zeroes(16777216)),
+            Err(PAYLOAD_TOO_LONG)
+        );
     }
 
     #[test]

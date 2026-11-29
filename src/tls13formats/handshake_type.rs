@@ -31,3 +31,30 @@ pub enum HandshakeType {
     KeyUpdate = 24,
     MessageHash = 254,
 }
+
+/// Proof-only anchor (never compiled): hax places these F* lemmas after the
+/// generated `t_HandshakeType_cast_to_repr`.
+#[cfg(hax)]
+#[cfg_attr(
+    hax,
+    hax_lib::fstar::before(
+        interface,
+        r#"
+/// The wire values of the two hello types (RFC 8446:1342–1343), for callers
+/// that only see the interface.
+val lemma_hello_type_values (x: t_HandshakeType)
+  : Lemma ((x == HandshakeType_ClientHello ==> v (t_HandshakeType_cast_to_repr x) == 1) /\
+           (x == HandshakeType_ServerHello ==> v (t_HandshakeType_cast_to_repr x) == 2))
+    [SMTPat (t_HandshakeType_cast_to_repr x)]
+"#
+    )
+)]
+#[cfg_attr(
+    hax,
+    hax_lib::fstar::before(
+        r#"
+let lemma_hello_type_values (x: t_HandshakeType) = ()
+"#
+    )
+)]
+fn hello_type_values() {}

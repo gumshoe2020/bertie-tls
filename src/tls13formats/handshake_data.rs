@@ -6,6 +6,8 @@ use crate::tls13utils::{
 };
 #[allow(unused_imports)]
 use hax_lib::ToInt;
+#[cfg(hax)]
+use hax_lib::ToProp;
 #[cfg(feature = "hax-pv")]
 use hax_lib::{proverif, pv_constructor};
 
@@ -99,16 +101,60 @@ fn to_four_inner(
 }
 
 #[cfg_attr(feature = "hax-pv", pv_constructor)]
+#[cfg_attr(
+    hax,
+    hax_lib::fstar::before(
+        interface,
+        r#"
+/// The bytes of a handshake message and of a byte string.
+let hraw (h: t_HandshakeData) : t_Slice u8 =
+  match h with | HandshakeData b -> b.Bertie_tls.Tls13utils.Byte_types._0._0
+
+let braw (b: Bertie_tls.Tls13utils.Byte_types.t_Bytes) : t_Slice u8 =
+  b.Bertie_tls.Tls13utils.Byte_types._0._0
+"#
+    )
+)]
+#[cfg_attr(
+    hax,
+    hax_lib::fstar::before(
+        r#"
+/// The type byte `t` in front of `w`, the uint24-length-prefixed body.
+let lemma_type_prefix (t: u8) (w: t_Slice u8)
+  : Lemma (requires Seq.length w >= 3)
+          (ensures (let r = Seq.append (Seq.seq_of_list [t]) w in
+                    Seq.length r == Seq.length w + 1 /\ Seq.index r 0 == t /\
+                    Seq.index r 1 == Seq.index w 0 /\ Seq.index r 2 == Seq.index w 1 /\
+                    Seq.index r 3 == Seq.index w 2 /\
+                    Seq.slice r 4 (Seq.length r) == Seq.slice w 3 (Seq.length w)))
+  = assert_norm (List.Tot.length [t] == 1);
+    FStar.Seq.Properties.lemma_seq_of_list_index [t] 0;
+    assert_norm (List.Tot.index [t] 0 == t);
+    let r = Seq.append (Seq.seq_of_list [t]) w in
+    assert (Seq.equal (Seq.slice r 4 (Seq.length r)) (Seq.slice w 3 (Seq.length w)))
+"#
+    )
+)]
 #[hax_lib::ensures(|result| match result {
-    Ok(hd) => hd.len() >= 4 && hd.len() - 4 == handshake_bytes.len(),
-    _ => true })]
+    Ok(hd) => (hd.len() >= 4 && hd.len() - 4 == handshake_bytes.len()).to_prop().and(fstar!(
+    "let r = hraw hd in
+     v (Seq.index r 0) == v (Bertie_tls.Tls13formats.Handshake_type.t_HandshakeType_cast_to_repr handshake_type) /\\
+     65536 * v (Seq.index r 1) + 256 * v (Seq.index r 2) + v (Seq.index r 3) == Seq.length r - 4 /\\
+     Seq.slice r 4 (Seq.length r) == braw handshake_bytes")),
+    _ => true.to_prop() })]
 pub(crate) fn from_bytes_inner(
     handshake_type: HandshakeType,
     handshake_bytes: &Bytes,
 ) -> Result<HandshakeData, TLSError> {
-    Ok(HandshakeData::from(
-        encode_length_u24(handshake_bytes)?.prefix(&[U8(handshake_type as u8)]),
-    ))
+    // The tuple constructor, not `HandshakeData::from`: F* callers do not see
+    // the postconditions of trait implementations.
+    let encoded = encode_length_u24(handshake_bytes)?;
+    #[cfg(hax)]
+    hax_lib::fstar!(
+        "lemma_type_prefix (Bertie_tls.Tls13formats.Handshake_type.t_HandshakeType_cast_to_repr handshake_type)
+           (braw encoded)"
+    );
+    Ok(HandshakeData(encoded.prefix(&[U8(handshake_type as u8)])))
 }
 
 #[cfg_attr(feature = "hax-pv", pv_constructor)]
@@ -121,8 +167,12 @@ pub(crate) fn to_bytes_inner(hs: &HandshakeData) -> Bytes {
 impl HandshakeData {
     /// Generate a new [`HandshakeData`] from [`Bytes`] and the [`HandshakeType`].
     #[hax_lib::ensures(|result| match result {
-        Ok(hd) => hd.len() >= 4 && hd.len() - 4 == handshake_bytes.len(),
-        _ => true })]
+        Ok(hd) => (hd.len() >= 4 && hd.len() - 4 == handshake_bytes.len()).to_prop().and(fstar!(
+        "let r = hraw hd in
+     v (Seq.index r 0) == v (Bertie_tls.Tls13formats.Handshake_type.t_HandshakeType_cast_to_repr handshake_type) /\\
+     65536 * v (Seq.index r 1) + 256 * v (Seq.index r 2) + v (Seq.index r 3) == Seq.length r - 4 /\\
+     Seq.slice r 4 (Seq.length r) == braw handshake_bytes")),
+        _ => true.to_prop() })]
     pub(crate) fn from_bytes(
         handshake_type: HandshakeType,
         handshake_bytes: &Bytes,
@@ -164,8 +214,12 @@ impl HandshakeData {
     /// parsing is unsuccessful or the type of the parsed message disagrees with the
     /// expected type.
     #[hax_lib::ensures(|result| match result {
-                                    Result::Ok(d) => self.len() >= 4 && self.len() - 4 == d.len(),
-                                    _ => true })]
+                                    Result::Ok(d) => (self.len() >= 4 && self.len() - 4 == d.len()).to_prop().and(fstar!(
+    "let r = hraw self in
+     v (Seq.index r 0) == v (Bertie_tls.Tls13formats.Handshake_type.t_HandshakeType_cast_to_repr expected_type) /\\
+     65536 * v (Seq.index r 1) + 256 * v (Seq.index r 2) + v (Seq.index r 3) == Seq.length r - 4 /\\
+     hraw d == Seq.slice r 4 (Seq.length r)")),
+                                    _ => true.to_prop() })]
     pub(crate) fn as_handshake_message(
         &self,
         expected_type: HandshakeType,
@@ -175,7 +229,9 @@ impl HandshakeData {
             tlserr(parse_failed())
         } else {
             let HandshakeData(tagged_message_bytes) = message;
-            check_eq1(U8(expected_type as u8), tagged_message_bytes[0])?;
+            // `as_raw()[0]` rather than `Index`: F* callers do not see trait
+            // implementation postconditions.
+            check_eq1(U8(expected_type as u8), tagged_message_bytes.as_raw()[0])?;
             Ok(HandshakeData(
                 tagged_message_bytes.slice_range(4..tagged_message_bytes.len()),
             ))
@@ -189,8 +245,12 @@ impl HandshakeData {
     /// handshake message or if the payload is shorter than the expected length
     /// encoded in its first three bytes.
     #[hax_lib::ensures(|result| match result {
-                                    Result::Ok((m,r)) => m.len() >= 4 && self.len() >= m.len() && self.len() - m.len() == r.len(),
-                                    _ => true })]
+                                    Result::Ok((m,r)) => (m.len() >= 4 && self.len() >= m.len() && self.len() - m.len() == r.len()).to_prop().and(fstar!(
+    "let s = hraw self in
+     65536 * v (Seq.index s 1) + 256 * v (Seq.index s 2) + v (Seq.index s 3) == Seq.length (hraw m) - 4 /\\
+     hraw m == Seq.slice s 0 (Seq.length (hraw m)) /\\
+     hraw r == Seq.slice s (Seq.length (hraw m)) (Seq.length s)")),
+                                    _ => true.to_prop() })]
     pub(crate) fn next_handshake_message(&self) -> Result<(Self, Self), TLSError> {
         if (self.len()) < 4 {
             tlserr(parse_failed())

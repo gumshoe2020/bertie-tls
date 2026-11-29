@@ -379,6 +379,240 @@ fn unique_extension_types(list: &[u8]) -> bool {
 // Sender grammar: RFC 8446:1547,1696 (legacy_version 0x0303), 1700,1733
 // (SH legacy_compression_method 0), 1745–1748 (SH supported_versions and
 // key_share), 2083–2084 (one extension per type).
+#[cfg_attr(hax, hax_lib::fstar::after(r#"
+// Proof lemmas about the reader (F* only; no executable code). They let the
+// M3 contracts in src/tls13formats.rs use `read` without unfolding it.
+
+/// The bytes of a `Vec<u8>` field of `Hello`.
+let vec (x: Alloc.Vec.t_Vec u8 Alloc.Alloc.t_Global) : t_Slice u8 = x._0
+
+let lemma_to_vec (s: t_Slice u8)
+  : Lemma (vec (Alloc.Slice.impl__to_vec #u8 s) == s)
+    [SMTPat (Alloc.Slice.impl__to_vec #u8 s)]
+  = Seq.append_empty_l s
+
+/// The Handshake header (RFC 8446:1364–1384): type `t`, uint24 body length.
+let header (m: t_Slice u8) (t: nat) : prop =
+  Seq.length m >= 4 /\ v (Seq.index m 0) == t /\
+  65536 * v (Seq.index m 1) + 256 * v (Seq.index m 2) + v (Seq.index m 3) == Seq.length m - 4
+
+let body (m: t_Slice u8{Seq.length m >= 4}) : t_Slice u8 = Seq.slice m 4 (Seq.length m)
+
+/// A ServerHello body `b` (RFC 8446:1694–1702) whose session id has `sid`
+/// bytes, up to the extension list.
+let server_hello_shape (b: t_Slice u8) (sid: nat) : prop =
+  Seq.length b >= 40 + sid /\ v (Seq.index b 34) == sid /\ sid <= 32 /\
+  exact_vector16 (Seq.slice b (38 + sid) (Seq.length b))
+
+let server_hello_list (b: t_Slice u8) (sid: nat{Seq.length b >= 40 + sid}) : t_Slice u8 =
+  Seq.slice b (40 + sid) (Seq.length b)
+
+let server_hello_fields (b: t_Slice u8) (sid: nat{Seq.length b >= 40 + sid}) (h: t_Hello) : prop =
+  h.f_client == false /\ h.f_version == uint16 b /\
+  vec h.f_random == Seq.slice b 2 34 /\
+  vec h.f_session == Seq.slice b 35 (35 + sid) /\
+  vec h.f_suites == Seq.slice b (35 + sid) (37 + sid) /\
+  vec h.f_compression == Seq.slice b (37 + sid) (38 + sid) /\
+  vec h.f_extensions == server_hello_list b sid
+
+/// `read` on a ServerHello of this shape: it succeeds exactly when the
+/// extension list is valid and has the minimum length.
+#push-options "--z3rlimit 60"
+let lemma_read_server_hello (m: t_Slice u8) (sid: nat)
+  : Lemma (requires header m 2 /\ server_hello_shape (body m) sid)
+          (ensures (let list = server_hello_list (body m) sid in
+                    match read m with
+                    | Core_models.Option.Option_Some h ->
+                      server_hello_fields (body m) sid h /\
+                      Seq.length list >= 6 /\ extensions_valid false list
+                    | _ -> ~(Seq.length list >= 6 /\ extensions_valid false list)))
+  = let b = body m in
+    let rest = Seq.slice b (35 + sid) (Seq.length b) in
+    let rest1 = Seq.slice rest 2 (Seq.length rest) in
+    let rest2 = Seq.slice rest1 1 (Seq.length rest1) in
+    Seq.slice_slice b (35 + sid) (Seq.length b) 0 2;
+    Seq.slice_slice b (35 + sid) (Seq.length b) 2 (Seq.length rest);
+    Seq.slice_slice b (37 + sid) (Seq.length b) 0 1;
+    Seq.slice_slice b (37 + sid) (Seq.length b) 1 (Seq.length rest1);
+    Seq.slice_slice b (38 + sid) (Seq.length b) 2 (Seq.length rest2);
+    Seq.slice_slice m 4 (Seq.length m) 0 3;
+    assert (Seq.index (Seq.slice m 1 (Seq.length m)) 0 == Seq.index m 1);
+    assert (Seq.index (Seq.slice m 1 (Seq.length m)) 1 == Seq.index m 2);
+    assert (Seq.index (Seq.slice m 1 (Seq.length m)) 2 == Seq.index m 3)
+#pop-options
+
+/// `read` rejects a session id longer than 32 bytes (RFC 8446:1549,1698).
+#push-options "--z3rlimit 30"
+let lemma_read_session_bound (m: t_Slice u8) (t: nat)
+  : Lemma (requires header m t /\ Seq.length m >= 39)
+          (ensures Core_models.Option.Option_Some? (read m) ==> v (Seq.index (body m) 34) <= 32)
+  = Seq.slice_slice m 4 (Seq.length m) 0 3;
+    assert (Seq.index (Seq.slice m 1 (Seq.length m)) 0 == Seq.index m 1);
+    assert (Seq.index (Seq.slice m 1 (Seq.length m)) 1 == Seq.index m 2);
+    assert (Seq.index (Seq.slice m 1 (Seq.length m)) 2 == Seq.index m 3)
+#pop-options
+
+/// A ClientHello body `b` (RFC 8446:1545–1553) with a `sid`-byte session
+/// id, `n` bytes of cipher suites and one compression method, up to the
+/// extension list.
+let client_hello_shape (b: t_Slice u8) (sid n: nat) : prop =
+  Seq.length b >= 41 + sid + n /\ v (Seq.index b 34) == sid /\ sid <= 32 /\
+  256 * v (Seq.index b (35 + sid)) + v (Seq.index b (36 + sid)) == n /\
+  non_empty_pairs (Seq.slice b (37 + sid) (37 + sid + n)) /\
+  v (Seq.index b (37 + sid + n)) == 1 /\
+  exact_vector16 (Seq.slice b (39 + sid + n) (Seq.length b))
+
+let client_hello_list (b: t_Slice u8) (sid n: nat{Seq.length b >= 41 + sid + n}) : t_Slice u8 =
+  Seq.slice b (41 + sid + n) (Seq.length b)
+
+let client_hello_fields (b: t_Slice u8) (sid n: nat{Seq.length b >= 41 + sid + n}) (h: t_Hello) : prop =
+  h.f_client == true /\ h.f_version == uint16 b /\
+  vec h.f_random == Seq.slice b 2 34 /\
+  vec h.f_session == Seq.slice b 35 (35 + sid) /\
+  vec h.f_suites == Seq.slice b (37 + sid) (37 + sid + n) /\
+  vec h.f_compression == Seq.slice b (38 + sid + n) (39 + sid + n) /\
+  vec h.f_extensions == client_hello_list b sid n
+
+/// `read` on a ClientHello of this shape: it succeeds exactly when the
+/// extension list is valid and has the minimum length.
+#push-options "--z3rlimit 80"
+let lemma_read_client_hello (m: t_Slice u8) (sid n: nat)
+  : Lemma (requires header m 1 /\ client_hello_shape (body m) sid n)
+          (ensures (let list = client_hello_list (body m) sid n in
+                    match read m with
+                    | Core_models.Option.Option_Some h ->
+                      client_hello_fields (body m) sid n h /\
+                      Seq.length list >= 8 /\ extensions_valid true list
+                    | _ -> ~(Seq.length list >= 8 /\ extensions_valid true list)))
+  = let b = body m in
+    let s = 35 + sid in
+    let rest = Seq.slice b s (Seq.length b) in
+    let rest1 = Seq.slice rest (2 + n) (Seq.length rest) in
+    let rest2 = Seq.slice rest1 2 (Seq.length rest1) in
+    Seq.slice_slice b s (Seq.length b) 2 (2 + n);
+    Seq.slice_slice b s (Seq.length b) (2 + n) (Seq.length rest);
+    Seq.slice_slice b (s + 2 + n) (Seq.length b) 1 2;
+    Seq.slice_slice b (s + 2 + n) (Seq.length b) 2 (Seq.length rest1);
+    Seq.slice_slice b (s + 4 + n) (Seq.length b) 2 (Seq.length rest2);
+    assert (Seq.index rest 0 == Seq.index b s /\ Seq.index rest 1 == Seq.index b (s + 1));
+    assert (Seq.index rest1 0 == Seq.index b (s + 2 + n));
+    assert (Seq.index (Seq.slice m 1 (Seq.length m)) 0 == Seq.index m 1);
+    assert (Seq.index (Seq.slice m 1 (Seq.length m)) 1 == Seq.index m 2);
+    assert (Seq.index (Seq.slice m 1 (Seq.length m)) 2 == Seq.index m 3)
+#pop-options
+
+#push-options "--fuel 1 --z3rlimit 30"
+/// The first extension of type `k` in a valid list has a valid body.
+let rec lemma_find_valid (c: bool) (list: t_Slice u8) (k: usize)
+  : Lemma (requires extensions_valid c list)
+          (ensures (match find list k with
+                    | Core_models.Option.Option_Some d ->
+                      Seq.length list >= 4 + Seq.length d /\ extension_body c k d
+                    | _ -> True))
+          (decreases Seq.length list)
+  = if Seq.length list < 4 then ()
+    else begin
+      let n = uint16 (Seq.slice list 2 (Seq.length list)) in
+      if v n > Seq.length list - 4 then ()
+      else if uint16 list = k then ()
+      else lemma_find_valid c (Seq.slice list (4 + v n) (Seq.length list)) k
+    end
+
+/// A list holding extensions of two different types has at least 8 bytes.
+let rec lemma_two_kinds (list: t_Slice u8) (k1 k2: usize)
+  : Lemma (requires has list k1 /\ has list k2 /\ k1 <> k2)
+          (ensures Seq.length list >= 8)
+          (decreases Seq.length list)
+  = let n = uint16 (Seq.slice list 2 (Seq.length list)) in
+    let rest = Seq.slice list (4 + v n) (Seq.length list) in
+    if uint16 list = k1 then assert (has rest k2)
+    else if uint16 list = k2 then assert (has rest k1)
+    else lemma_two_kinds rest k1 k2
+
+/// The versions a supported_versions body `d` lists: CH vector or SH value.
+let versions (c: bool) (d: t_Slice u8) : t_Slice u8 =
+  if c && Seq.length d > 0 then Seq.slice d 1 (Seq.length d) else d
+
+/// The first supported_versions extension listing TLS 1.3 makes the hello offer it.
+let rec lemma_find_offers (c: bool) (list: t_Slice u8)
+  : Lemma (requires (match find list (mk_usize 43) with
+                     | Core_models.Option.Option_Some d -> contains_tls13 (versions c d)
+                     | _ -> False))
+          (ensures offers_tls13 c list)
+          (decreases Seq.length list)
+  = let n = uint16 (Seq.slice list 2 (Seq.length list)) in
+    if uint16 list = mk_usize 43 then ()
+    else lemma_find_offers c (Seq.slice list (4 + v n) (Seq.length list))
+
+/// The key_exchange found for a group in a valid client_shares list is not
+/// empty (KeyShareEntry key_exchange<1..2^16-1>, RFC 8446:2674).
+let rec lemma_client_share_nonempty (entries: t_Slice u8) (g: usize)
+  : Lemma (requires client_shares_valid entries)
+          (ensures (match client_share entries g with
+                    | Core_models.Option.Option_Some x -> Seq.length x > 0
+                    | _ -> True))
+          (decreases Seq.length entries)
+  = if Seq.length entries < 4 then ()
+    else begin
+      let n = uint16 (Seq.slice entries 2 (Seq.length entries)) in
+      if v n > Seq.length entries - 4 then ()
+      else if uint16 entries = g then ()
+      else lemma_client_share_nonempty (Seq.slice entries (4 + v n) (Seq.length entries)) g
+    end
+
+/// 0x0304 at an aligned position of a versions list.
+let rec lemma_contains_tls13_at (vs: t_Slice u8) (j: nat)
+  : Lemma (requires 2 * (j + 1) <= Seq.length vs /\
+                    v (Seq.index vs (2 * j)) == 3 /\ v (Seq.index vs (2 * j + 1)) == 4)
+          (ensures contains_tls13 vs)
+          (decreases j)
+  = if j = 0 then () else lemma_contains_tls13_at (Seq.slice vs 2 (Seq.length vs)) (j - 1)
+#pop-options
+
+/// `e` is one Extension envelope (RFC 8446:1914–1919) of type `k`: type,
+/// then exactly its extension_data<0..2^16-1>. With a valid body this is
+/// `single_extension`.
+let envelope (k: usize) (e: t_Slice u8) : prop =
+  Seq.length e >= 4 /\ uint16 e == k /\ exact_vector16 (Seq.slice e 2 (Seq.length e))
+
+let lemma_single_envelope (c: bool) (k: usize) (e: t_Slice u8)
+  : Lemma (single_extension c k e <==>
+           (envelope k e /\ extension_body c k (Seq.slice e 4 (Seq.length e))))
+  = ()
+
+#push-options "--fuel 1 --z3rlimit 40"
+/// One extension envelope `e` of type `k` in front of `rest`.
+let lemma_cons_extension (c: bool) (k: usize) (e rest: t_Slice u8)
+  : Lemma (requires envelope k e /\ Seq.length e + Seq.length rest <= max_usize)
+          (ensures (let l = Seq.append e rest in
+                    let d = Seq.slice e 4 (Seq.length e) in
+                    (extensions_valid c l <==> (extension_body c k d /\ extensions_valid c rest)) /\
+                    (forall (j: usize). find l j ==
+                       (if j = k then Core_models.Option.Option_Some d else find rest j)) /\
+                    (offers_tls13 c l <==>
+                       ((k = mk_usize 43 /\ contains_tls13 (versions c d)) \/ offers_tls13 c rest)) /\
+                    (has_illegal_server_extension l <==>
+                       (recognized_but_not_for_server_hello k \/ has_illegal_server_extension rest)) /\
+                    (unique_extension_types l <==> (~(has rest k) /\ unique_extension_types rest))))
+  = let l = Seq.append e rest in
+    let n = Seq.length e - 4 in
+    assert (Seq.index l 0 == Seq.index e 0 /\ Seq.index l 1 == Seq.index e 1);
+    assert (Seq.index l 2 == Seq.index e 2 /\ Seq.index l 3 == Seq.index e 3);
+    assert (Seq.equal (Seq.slice l 4 (4 + n)) (Seq.slice e 4 (Seq.length e)));
+    assert (Seq.equal (Seq.slice l (4 + n) (Seq.length l)) rest);
+    assert (v (uint16 (Seq.slice l 2 (Seq.length l))) == n);
+    assert (uint16 l == k)
+#pop-options
+
+#push-options "--fuel 1"
+let lemma_empty_list (c: bool) (l: t_Slice u8)
+  : Lemma (requires Seq.length l == 0)
+          (ensures extensions_valid c l /\ unique_extension_types l /\
+                   ~(offers_tls13 c l) /\ ~(has_illegal_server_extension l) /\
+                   (forall (j: usize). find l j == Core_models.Option.Option_None))
+  = ()
+#pop-options
+"#))]
 pub(crate) fn well_formed(h: &Hello) -> bool {
     let list = h.extensions.as_slice();
     in_domain(h)

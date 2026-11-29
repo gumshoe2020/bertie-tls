@@ -11,7 +11,8 @@ use std::{format, vec, vec::Vec};
 
 use crate::tls13crypto::{AeadAlgorithm, Algorithms, HashAlgorithm, KemScheme, SignatureScheme};
 use crate::tls13formats::{
-    handshake_data::HandshakeData, parse_client_hello, parse_server_hello, rfc8446_spec,
+    client_hello, handshake_data::HandshakeData, parse_client_hello, parse_server_hello,
+    rfc8446_spec, server_hello,
 };
 use crate::tls13utils::Bytes;
 
@@ -491,6 +492,68 @@ fn accepted_variants_return_spec_fields() {
         assert_eq!(random.declassify(), h.random);
         assert_eq!(share.declassify(), spec_key_share(&h, 0x001d));
     }
+}
+
+/// P3a M3 round trip, run on concrete inputs: the hellos bertie writes are
+/// `well_formed` and the spec reads the inputs back (the F* contracts
+/// `client_hello_written` / `server_hello_written` state this for all inputs).
+#[test]
+fn serializers_write_well_formed_hellos() {
+    let random = Bytes::from_slice(&hex(CLIENT_RANDOM));
+    let share = Bytes::from_slice(&hex(CLIENT_SHARE));
+    let name = Bytes::from_slice(b"server");
+    let (ch, trunc) = client_hello(&ALGORITHMS, random.clone(), &share, &name, &None).unwrap();
+    assert_eq!(trunc, 0);
+    let h = rfc8446_spec::read(&ch.to_bytes().declassify()).unwrap();
+    assert!(h.client && rfc8446_spec::well_formed(&h));
+    assert_eq!(h.random, random.declassify());
+    assert_eq!(h.session, vec![0; 32]);
+    assert_eq!(h.suites, vec![0x13, 0x01]);
+    assert_eq!(spec_host_name(&h), b"server".to_vec());
+    assert_eq!(spec_key_share(&h, 0x001d), share.declassify());
+    let kinds: Vec<usize> = rfc8446_spec::entries(&h.extensions)
+        .iter()
+        .map(|(kind, _)| *kind)
+        .collect();
+    assert_eq!(kinds, vec![0, 43, 10, 13, 51]);
+
+    let random = Bytes::from_slice(&hex(SERVER_RANDOM));
+    let share = Bytes::from_slice(&hex(SERVER_SHARE));
+    for session in [Vec::new(), vec![0x5a; 32]] {
+        let sid = Bytes::from_slice(&session);
+        let sh = server_hello(&ALGORITHMS, random.clone(), &sid, &share).unwrap();
+        let h = rfc8446_spec::read(&sh.to_bytes().declassify()).unwrap();
+        assert!(!h.client && rfc8446_spec::well_formed(&h));
+        assert_eq!(h.random, random.declassify());
+        assert_eq!(h.session, session);
+        assert_eq!(h.suites, vec![0x13, 0x01]);
+        assert_eq!(spec_key_share(&h, 0x001d), share.declassify());
+        let kinds: Vec<usize> = rfc8446_spec::entries(&h.extensions)
+            .iter()
+            .map(|(kind, _)| *kind)
+            .collect();
+        assert_eq!(kinds, vec![51, 43]);
+    }
+}
+
+/// The inputs the construction alone cannot make well-formed; the
+/// `defensive` reparse rejects them (the M3 proofs rely on it for these).
+#[cfg(feature = "defensive")]
+#[test]
+fn serializers_reject_degenerate_inputs() {
+    let random = Bytes::from_slice(&hex(CLIENT_RANDOM));
+    let share = Bytes::from_slice(&hex(CLIENT_SHARE));
+    let name = Bytes::from_slice(b"server");
+    let empty = Bytes::new();
+    assert!(client_hello(&ALGORITHMS, random.clone(), &share, &empty, &None).is_err());
+    assert!(client_hello(&ALGORITHMS, random.clone(), &empty, &name, &None).is_err());
+    let long_session = Bytes::from_slice(&[0x5a; 33]);
+    assert!(server_hello(&ALGORITHMS, random.clone(), &long_session, &share).is_err());
+    assert!(server_hello(&ALGORITHMS, random, &empty, &empty).is_err());
+    let retry = Bytes::from_slice(&hex(
+        "cf21ad74e59a6111be1d8c021e65b891c2a211167abb8c5e079e09e2c8a8339c",
+    ));
+    assert!(server_hello(&ALGORITHMS, retry, &empty, &share).is_err());
 }
 
 // ---- Former deviations: bertie accepted what RFC 8446 tells the receiver to reject ----

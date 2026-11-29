@@ -186,6 +186,46 @@ use this store contract (see COVERAGE.md) and add no trusted assumption.
 The spec and the implementation call the same bertie `hkdf_extract`/`hkdf_expand`.
 Their meaning in terms of HACL* is stated only by the assumption below.
 
+`src/tls13formats/rfc8446_spec.rs` (P3a) is an executable specification of the
+ClientHello and ServerHello formats, compiled only for tests or `cfg(hax)`. It
+covers the Handshake header (RFC 8446 §4), ClientHello and ServerHello
+(§4.1.2, §4.1.3), the Extension envelope (§4.2), and the bodies of the
+extensions bertie sends or reads in hellos: server_name (RFC 6066 §3),
+supported_groups, signature_algorithms, supported_versions,
+psk_key_exchange_modes and key_share. pre_shared_key, early_data and cookie are
+outside its domain (PSK, 0-RTT and HelloRetryRequest are disabled). It has three
+parts, each citing RFC lines:
+- `read`, the grammar; a message that does not parse must be rejected
+  (RFC 8446:4739–4743);
+- `receiver_must_reject`, the rules where the RFC tells the receiver of one
+  hello to abort;
+- `well_formed`, the sender grammar.
+
+The extension-envelope and hello structure is ported from miTLS at
+`9a75fa8c46e50897b1f43002885d25a34dfa929a` (`src/parsers/MiTLS.Parsers.rfc:454–519,
+564–641,1154–1173,1232–1273`), with the corrections listed in the source. EverParse
+was used as a reference only, and LowParse is not imported. The specification is
+a trusted translation, checked against RFC 8448 §3 (every printed ClientHello
+and ServerHello field, `test_rfc8446_hello_audit.rs`) and against a 51-case
+deviation audit. Like the key-schedule spec, hax extracts it with full
+definitions, and it is a strict F* root. It also holds F*-only lemmas about
+`read` (no executable code).
+
+Functional (RFC) contracts proved against it:
+- P3a M2: every hello extension check and the seven extension builders.
+- P3a M3:
+  - `parse_client_hello` (PSK off) and `parse_server_hello`: on success, the
+    spec reads the message, no receiver rule rejects it, and every returned
+    value is the spec's field;
+  - `client_hello` and `server_hello` (PSK off): the bytes are a
+    `well_formed` hello carrying exactly the inputs.
+
+The round trip is proved from the construction for all inputs except an empty
+server name or key share, a session id over 32 bytes and the HelloRetryRequest
+random. For those, the proof uses the `defensive` reparse, which is part of the
+verified feature set. Without `defensive`, bertie would emit a malformed hello
+for those inputs.
+
 ## HKDF link to HACL* (assumed, approved by Andrew 2026-11-26)
 
 The only cryptographic postcondition in the backend:

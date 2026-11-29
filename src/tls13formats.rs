@@ -76,6 +76,19 @@ let raw (b: Bertie_tls.Tls13utils.Byte_types.t_Bytes) : t_Slice u8 =
 let ext_server_name : usize = mk_usize 0
 let ext_key_share : usize = mk_usize 51
 let ext_pre_shared_key : usize = mk_usize 41
+let ext_supported_versions : usize = mk_usize 43
+let ext_supported_groups : usize = mk_usize 10
+let ext_signature_algorithms : usize = mk_usize 13
+
+/// legacy_version 0x0303 (RFC 8446:1547,1696).
+let legacy_version : usize = mk_usize 771
+
+/// Byte constants for the ClientHello round-trip lemmas (literals inside
+/// heavy proof contexts can fail their range check).
+let u8_0 : u8 = mk_u8 0
+let u8_1 : u8 = mk_u8 1
+let u8_3 : u8 = mk_u8 3
+let u8_32 : u8 = mk_u8 32
 
 /// The uint16 id of the group bertie offers and accepts (0 if unsupported).
 let group_id (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms) : usize =
@@ -83,6 +96,14 @@ let group_id (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms) : usize
   | Core_models.Result.Result_Ok g ->
     if Seq.length (raw g) >= 2 then Spec.uint16 (raw g) else mk_usize 0
   | _ -> mk_usize 0
+
+/// `Spec.read`, hidden from the solver except in the proofs that reveal it:
+/// its large body otherwise floods every query that mentions it.
+[@@ "opaque_to_smt"]
+let read_hello (m: t_Slice u8) : Core_models.Option.t_Option Spec.t_Hello = Spec.read m
+
+let reveal_read_hello (m: t_Slice u8) : Lemma (read_hello m == Spec.read m) =
+  reveal_opaque (`%read_hello) (read_hello m)
 
 /// The RFC facts a builder establishes. Opaque to the solver so that proofs
 /// which do not need them (e.g. the defensive reparse in `server_hello`)
@@ -94,19 +115,177 @@ let rfc_intro (p: prop) : Lemma (requires p) (ensures rfc p) = reveal_opaque (`%
 
 let rfc_elim (p: prop) : Lemma (requires rfc p) (ensures p) = reveal_opaque (`%rfc) (rfc p)
 
+let rfc_or_elim (a b: prop) : Lemma (requires a \/ rfc b) (ensures a \/ b) =
+  reveal_opaque (`%rfc) (rfc b)
+
 /// `r` is what `merge_opts o1 o2` returns on success.
 let merged (#t: Type0) (o1 o2 r: Core_models.Option.t_Option t) : prop =
   match o1 with
   | Core_models.Option.Option_Some _ -> Core_models.Option.Option_None? o2 /\ r == o1
   | _ -> r == o2
+
+/// A returned SNI value and the server_name extension body it came from.
+let sni_rel (s: Bertie_tls.Tls13utils.Byte_types.t_Bytes) (d: t_Slice u8) : prop =
+  raw s == Spec.host_name d
+
+/// A returned key share and the ClientHello key_share extension body.
+let key_share_rel (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms)
+    (k: Bertie_tls.Tls13utils.Byte_types.t_Bytes) (d: t_Slice u8) : prop =
+  Seq.length d >= 2 /\
+  Spec.client_share (Seq.slice d 2 (Seq.length d)) (group_id algs) ==
+    Core_models.Option.Option_Some (raw k)
+
+// The M3 predicates below need SMT for their well-formedness; give them
+// the module default limit instead of F*'s interface default (5).
+#push-options "--fuel 0 --z3rlimit 30"
+/// The extension-list part of `client_hello_sound`.
+let client_list_sound (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms)
+    (list: t_Slice u8) (sn gx: Bertie_tls.Tls13utils.Byte_types.t_Bytes) : prop =
+  Spec.extensions_valid true list /\
+  Spec.has list ext_supported_versions /\ Spec.has list ext_supported_groups /\
+  Spec.has list ext_signature_algorithms /\
+  Spec.offers_tls13 true list /\ ~(Spec.has list ext_pre_shared_key) /\
+  (match Spec.find list ext_server_name with
+   | Core_models.Option.Option_Some d -> sni_rel sn d /\ Seq.length (raw sn) > 0
+   | _ -> Seq.length (raw sn) == 0) /\
+  (match Spec.find list ext_key_share with
+   | Core_models.Option.Option_Some d -> key_share_rel algs gx d /\ Seq.length (raw gx) > 0
+   | _ -> False)
+
+/// The extension-list facts of the ClientHello bertie builds.
+let client_ext_list_facts (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms)
+    (ext: t_Slice u8) (snb gxb: Bertie_tls.Tls13utils.Byte_types.t_Bytes) : prop =
+      Spec.extensions_valid true ext /\ Seq.length ext >= 8 /\
+      Spec.offers_tls13 true ext /\ Spec.unique_extension_types ext /\
+      Spec.has ext ext_signature_algorithms /\ Spec.has ext ext_supported_groups /\
+      Spec.has ext ext_key_share /\ ~(Spec.has ext ext_pre_shared_key) /\
+      ~(Spec.has ext (mk_usize 42)) /\ ~(Spec.has ext (mk_usize 44)) /\
+      (forall (k: usize). Core_models.Option.Option_Some? (Spec.find ext k) <==>
+         (k == ext_server_name \/ k == ext_supported_versions \/ k == ext_supported_groups \/
+          k == ext_signature_algorithms \/ k == ext_key_share)) /\
+      (match Spec.find ext ext_server_name with
+       | Core_models.Option.Option_Some d -> Spec.host_name d == raw snb
+       | _ -> False) /\
+      (match Spec.find ext ext_key_share with
+       | Core_models.Option.Option_Some d -> key_share_rel algs gxb d
+       | _ -> False)
+
+/// What `client_hello_extensions` returns: the server_name extension comes
+/// first, and for a non-empty name and key share the full list facts hold.
+let client_ext_written (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms)
+    (ext: t_Slice u8) (snb gxb: Bertie_tls.Tls13utils.Byte_types.t_Bytes) : prop =
+  Core_models.Option.Option_Some? (Spec.find ext ext_server_name) /\
+  ((Seq.length (raw snb) > 0 /\ Seq.length (raw gxb) > 0) ==> client_ext_list_facts algs ext snb gxb)
+
+/// What `parse_server_hello` establishes (P3a M3): the spec reads `m` as a
+/// ServerHello that no receiver rule rejects, with the fixed values bertie
+/// enforces (legacy_version 0x0303, its own cipher suite, compression 0, a
+/// supported_versions selecting TLS 1.3, a key_share), and bertie returns the
+/// spec's random and key_exchange.
+let server_hello_sound (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms)
+    (m: t_Slice u8) (sr gy: Bertie_tls.Tls13utils.Byte_types.t_Bytes) : prop =
+  match read_hello m with
+  | Core_models.Option.Option_Some h ->
+    let list = Spec.vec h.Spec.f_extensions in
+    h.Spec.f_client == false /\ ~(Spec.receiver_must_reject h) /\
+    h.Spec.f_version == legacy_version /\
+    Seq.length (Spec.vec h.Spec.f_compression) == 1 /\
+    v (Seq.index (Spec.vec h.Spec.f_compression) 0) == 0 /\
+    Spec.offers_tls13 false list /\
+    (match Bertie_tls.Tls13crypto.impl_5__ciphersuite algs with
+     | Core_models.Result.Result_Ok cs -> Spec.vec h.Spec.f_suites == raw cs
+     | _ -> False) /\
+    raw sr == Spec.vec h.Spec.f_random /\
+    (match Spec.find list ext_key_share with
+     | Core_models.Option.Option_Some d -> Seq.length d > 4 /\ raw gy == Seq.slice d 4 (Seq.length d)
+     | _ -> False)
+  | _ -> False
+/// What `parse_client_hello` establishes with PSK off (P3a M3): the spec
+/// reads `m` as a ClientHello that no receiver rule rejects, with the values
+/// bertie enforces (legacy_version 0x0303, an offer of TLS 1.3 and of
+/// bertie's cipher suite, no pre_shared_key), and bertie returns the spec's
+/// random, session id, host_name (empty without server_name) and the
+/// key_exchange for its group.
+let client_hello_sound (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms)
+    (m: t_Slice u8) (cr sid sn gx: Bertie_tls.Tls13utils.Byte_types.t_Bytes) : prop =
+  match read_hello m with
+  | Core_models.Option.Option_Some h ->
+    let list = Spec.vec h.Spec.f_extensions in
+    let suites = Spec.vec h.Spec.f_suites in
+    h.Spec.f_client == true /\ ~(Spec.receiver_must_reject h) /\
+    h.Spec.f_version == legacy_version /\
+    Spec.offers_tls13 true list /\ ~(Spec.has list ext_pre_shared_key) /\
+    (match Bertie_tls.Tls13crypto.impl_5__ciphersuite algs with
+     | Core_models.Result.Result_Ok cs ->
+       exists (j: nat). 2 * (j + 1) <= Seq.length suites /\
+         Seq.slice suites (2 * j) (2 * (j + 1)) == raw cs
+     | _ -> False) /\
+    raw cr == Spec.vec h.Spec.f_random /\
+    raw sid == Spec.vec h.Spec.f_session /\
+    (match Spec.find list ext_server_name with
+     | Core_models.Option.Option_Some d -> sni_rel sn d /\ Seq.length (raw sn) > 0
+     | _ -> Seq.length (raw sn) == 0) /\
+    (match Spec.find list ext_key_share with
+     | Core_models.Option.Option_Some d -> key_share_rel algs gx d /\ Seq.length (raw gx) > 0
+     | _ -> False)
+  | _ -> False
+/// What `server_hello` writes with PSK off (P3a M3 round trip): bytes the
+/// spec reads as a `well_formed` ServerHello whose random, session id,
+/// cipher suite and key_exchange are the inputs, with exactly the key_share
+/// and supported_versions extensions.
+let server_hello_written (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms)
+    (m: t_Slice u8) (sr sid gy: Bertie_tls.Tls13utils.Byte_types.t_Bytes) : prop =
+  match read_hello m with
+  | Core_models.Option.Option_Some h ->
+    let list = Spec.vec h.Spec.f_extensions in
+    Spec.well_formed h /\ h.Spec.f_client == false /\
+    Spec.vec h.Spec.f_random == raw sr /\ Spec.vec h.Spec.f_session == raw sid /\
+    (match Bertie_tls.Tls13crypto.impl_5__ciphersuite algs with
+     | Core_models.Result.Result_Ok cs -> Spec.vec h.Spec.f_suites == raw cs
+     | _ -> False) /\
+    (match Spec.find list ext_key_share with
+     | Core_models.Option.Option_Some d -> Seq.length d > 4 /\ Seq.slice d 4 (Seq.length d) == raw gy
+     | _ -> False) /\
+    (forall (k: usize). Core_models.Option.Option_Some? (Spec.find list k) <==>
+                        (k == ext_key_share \/ k == ext_supported_versions))
+  | _ -> False
+/// What `client_hello` writes (P3a M3 round trip; it never builds a PSK
+/// hello): bytes the spec reads as a `well_formed` ClientHello whose random,
+/// cipher suite, host_name and key_exchange (for bertie's group) are the
+/// inputs, with bertie's fixed 32-byte zero session id and exactly the
+/// server_name, supported_versions, supported_groups, signature_algorithms
+/// and key_share extensions.
+let client_hello_written (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms)
+    (m: t_Slice u8) (cr sn gx: Bertie_tls.Tls13utils.Byte_types.t_Bytes) : prop =
+  match read_hello m with
+  | Core_models.Option.Option_Some h ->
+    let list = Spec.vec h.Spec.f_extensions in
+    Spec.well_formed h /\ h.Spec.f_client == true /\
+    Spec.vec h.Spec.f_random == raw cr /\
+    Spec.vec h.Spec.f_session == Seq.create 32 (mk_u8 0) /\
+    (match Bertie_tls.Tls13crypto.impl_5__ciphersuite algs with
+     | Core_models.Result.Result_Ok cs -> Spec.vec h.Spec.f_suites == raw cs
+     | _ -> False) /\
+    (match Spec.find list ext_server_name with
+     | Core_models.Option.Option_Some d -> Spec.host_name d == raw sn
+     | _ -> False) /\
+    (match Spec.find list ext_key_share with
+     | Core_models.Option.Option_Some d -> key_share_rel algs gx d
+     | _ -> False) /\
+    (forall (k: usize). Core_models.Option.Option_Some? (Spec.find list k) <==>
+       (k == ext_server_name \/ k == ext_supported_versions \/ k == ext_supported_groups \/
+        k == ext_signature_algorithms \/ k == ext_key_share))
+  | _ -> False
+#pop-options
 "#
     )
 )]
 #[hax_lib::ensures(|result| match result {
                                 Result::Ok(b) => (name.len() < 65536 && b.len() == name.len() + 9).to_prop().and(fstar!(
-    "Seq.length (raw name) > 0 ==>
+    "rfc (Spec.envelope (mk_usize 0) (raw b)) /\\
+     (Seq.length (raw name) > 0 ==>
        rfc (Spec.single_extension true (mk_usize 0) (raw b) /\\
-            Spec.host_name (Seq.slice (raw b) 4 (Seq.length (raw b))) == raw name)")),
+            Spec.host_name (Seq.slice (raw b) 4 (Seq.length (raw b))) == raw name))")),
                                 _ => true.to_prop() })]
 #[cfg_attr(
     hax,
@@ -127,6 +306,101 @@ let lemma_seq_of_list_pair (#t: Type) (x y: t)
     FStar.Seq.Properties.lemma_seq_of_list_index [x; y] 0;
     FStar.Seq.Properties.lemma_seq_of_list_index [x; y] 1;
     assert_norm (List.Tot.index [x; y] 1 == y)
+
+/// The value of `Spec.uint16`.
+let lemma_uint16_value (b: t_Slice u8)
+  : Lemma (requires Seq.length b >= 2)
+          (ensures v (Spec.uint16 b) == 256 * v (Seq.index b 0) + v (Seq.index b 1))
+  = ()
+
+#push-options "--fuel 1"
+/// 0x0304 is TLS 1.3 (RFC 8446:2152).
+let lemma_contains_tls13_pair (d: t_Slice u8)
+  : Lemma (requires Seq.length d == 2 /\ v (Seq.index d 0) == 3 /\ v (Seq.index d 1) == 4)
+          (ensures Spec.contains_tls13 d)
+  = ()
+#pop-options
+
+/// The one byte at offset `i`, as a slice.
+let lemma_index_at (b: t_Slice u8) (i: nat)
+  : Lemma (requires i < Seq.length b)
+          (ensures Seq.length (Seq.slice b i (i + 1)) == 1 /\
+                   Seq.index (Seq.slice b i (i + 1)) 0 == Seq.index b i)
+  = ()
+
+/// The first byte of a slice of `b`.
+let lemma_slice_head (b s: t_Slice u8) (i j: nat)
+  : Lemma (requires i < j /\ j <= Seq.length b /\ Seq.slice b i j == s)
+          (ensures Seq.length s > 0 /\ Seq.index b i == Seq.index s 0)
+  = ()
+
+/// The length byte of a one-byte-length vector.
+let lemma_enc8_head (z: t_Slice u8)
+  : Lemma (Seq.index (Seq.append (Seq.create 1 (mk_u8 (Seq.length z % 256))) z) 0 ==
+           mk_u8 (Seq.length z % 256))
+  = ()
+
+/// bertie's 32-byte legacy_session_id has length byte 32.
+let lemma_enc8_head_32 (z: t_Slice u8)
+  : Lemma (requires Seq.length z == 32)
+          (ensures Seq.index (Seq.append (Seq.create 1 (mk_u8 (Seq.length z % 256))) z) 0 ==
+                   mk_u8 32)
+  = assert_norm (32 % 256 == 32)
+
+/// bertie's legacy_session_id: length byte 32, then the 32 bytes `z`.
+let lemma_session_id_32 (sidenc z: t_Slice u8)
+  : Lemma (requires Seq.length sidenc == 33 /\ v (Seq.index sidenc 0) == 32 /\
+                    Seq.slice sidenc 1 33 == z)
+          (ensures sidenc == Seq.append (Seq.create 1 u8_32) z)
+  = assert (Seq.index sidenc 0 == u8_32);
+    assert (Seq.equal sidenc (Seq.append (Seq.create 1 u8_32) z))
+
+/// The receiver and sender rules for a ClientHello with these properties.
+let lemma_client_well_formed (h: Spec.t_Hello) (ext: t_Slice u8)
+  : Lemma
+    (requires
+      h.Spec.f_client == true /\ h.Spec.f_version == legacy_version /\
+      Spec.vec h.Spec.f_extensions == ext /\
+      Seq.length (Spec.vec h.Spec.f_compression) == 1 /\
+      v (Seq.index (Spec.vec h.Spec.f_compression) 0) == 0 /\
+      Spec.offers_tls13 true ext /\ Spec.unique_extension_types ext /\
+      Spec.has ext ext_signature_algorithms /\ Spec.has ext ext_supported_groups /\
+      Spec.has ext ext_key_share /\ ~(Spec.has ext ext_pre_shared_key) /\
+      ~(Spec.has ext (mk_usize 42)) /\ ~(Spec.has ext (mk_usize 44)))
+    (ensures Spec.well_formed h)
+  = ()
+
+/// Six byte strings appended to an empty one: where each lies.
+let lemma_concat6 (e p0 p1 p2 p3 p4 p5: t_Slice u8)
+  : Lemma
+    (requires Seq.length e == 0 /\
+              Seq.length p0 + Seq.length p1 + Seq.length p2 + Seq.length p3 + Seq.length p4 +
+              Seq.length p5 <= max_usize)
+    (ensures
+      (let out = Seq.append (Seq.append (Seq.append (Seq.append (Seq.append (Seq.append e p0) p1) p2)
+                    p3) p4) p5 in
+       let o1 = Seq.length p0 in
+       let o2 = o1 + Seq.length p1 in
+       let o3 = o2 + Seq.length p2 in
+       let o4 = o3 + Seq.length p3 in
+       let o5 = o4 + Seq.length p4 in
+       Seq.length out == o5 + Seq.length p5 /\
+       Seq.slice out 0 o1 == p0 /\ Seq.slice out o1 o2 == p1 /\ Seq.slice out o2 o3 == p2 /\
+       Seq.slice out o3 o4 == p3 /\ Seq.slice out o4 o5 == p4 /\
+       Seq.slice out o5 (Seq.length out) == p5))
+  = let out = Seq.append (Seq.append (Seq.append (Seq.append (Seq.append (Seq.append e p0) p1) p2)
+                 p3) p4) p5 in
+    let o1 = Seq.length p0 in
+    let o2 = o1 + Seq.length p1 in
+    let o3 = o2 + Seq.length p2 in
+    let o4 = o3 + Seq.length p3 in
+    let o5 = o4 + Seq.length p4 in
+    assert (Seq.equal (Seq.slice out 0 o1) p0);
+    assert (Seq.equal (Seq.slice out o1 o2) p1);
+    assert (Seq.equal (Seq.slice out o2 o3) p2);
+    assert (Seq.equal (Seq.slice out o3 o4) p3);
+    assert (Seq.equal (Seq.slice out o4 o5) p4);
+    assert (Seq.equal (Seq.slice out o5 (Seq.length out)) p5)
 
 /// `r` is `s` with a uint16 length prefix: what encode_length_u16 returns.
 let is_enc16 (r s: t_Slice u8) : prop =
@@ -169,6 +443,22 @@ let lemma_server_name_encoding (name x z w b: t_Slice u8)
     assert (Spec.uint16 b == mk_usize 0);
     rfc_intro (Spec.single_extension true (mk_usize 0) b /\
                Spec.host_name (Seq.slice b 4 (Seq.length b)) == name)
+
+/// The server_name extension is an Extension envelope of type 0 for any name.
+let lemma_server_name_envelope (name x z w b: t_Slice u8)
+  : Lemma
+    (requires
+      is_enc16 x name /\
+      is_enc16 z (Seq.append (build_server_name__v_PREFIX2 <: t_Slice u8) x) /\
+      is_enc16 w z /\
+      b == Seq.append (build_server_name__v_PREFIX1 <: t_Slice u8) w)
+    (ensures rfc (Spec.envelope (mk_usize 0) b))
+  = lemma_build_server_name_prefixes ();
+    assert (Seq.slice b 2 (Seq.length b) == w);
+    assert (Seq.index b 0 == mk_u8 0 /\ Seq.index b 1 == mk_u8 0);
+    assert (Spec.uint16 b == mk_usize 0);
+    assert (Spec.exact_vector16 w);
+    rfc_intro (Spec.envelope (mk_usize 0) b)
 "#
     )
 )]
@@ -180,7 +470,11 @@ fn build_server_name(name: &Bytes) -> Result<Bytes, TLSError> {
     let extension_data = encode_length_u16(server_name_list)?;
     #[cfg(hax)]
     hax_lib::fstar!(
-        "if Seq.length (raw name) > 0 then
+        "lemma_server_name_envelope (raw name) (raw host_name) (raw server_name_list)
+           (raw extension_data)
+           (raw (Bertie_tls.Tls13utils.impl_11__prefix extension_data
+                   (build_server_name__v_PREFIX1 <: t_Slice u8)));
+         if Seq.length (raw name) > 0 then
            lemma_server_name_encoding (raw name) (raw host_name) (raw server_name_list)
              (raw extension_data)
              (raw (Bertie_tls.Tls13utils.impl_11__prefix extension_data
@@ -279,13 +573,42 @@ fn supported_versions() -> Result<Bytes, TLSError> {
 }
 
 /// Check the TLS version in the provided `client_hello`.
+#[cfg_attr(
+    hax,
+    hax_lib::fstar::before(
+        r#"
+/// `check_mem` found 0x0304 in the versions list `vs`.
+let lemma_versions_member (b1 vs: t_Slice u8)
+  : Lemma (requires Seq.length b1 == 2 /\ v (Seq.index b1 0) == 3 /\ v (Seq.index b1 1) == 4 /\
+                    (exists (j: nat). (j + 1) * Seq.length b1 <= Seq.length vs /\
+                       Seq.slice vs (j * Seq.length b1) ((j + 1) * Seq.length b1) == b1))
+          (ensures Spec.contains_tls13 vs)
+  = eliminate exists (j: nat). (j + 1) * Seq.length b1 <= Seq.length vs /\
+                       Seq.slice vs (j * Seq.length b1) ((j + 1) * Seq.length b1) == b1
+    returns Spec.contains_tls13 vs
+    with _. (assert (Seq.index vs (2 * j) == Seq.index b1 0);
+             assert (Seq.index vs (2 * j + 1) == Seq.index b1 1);
+             Spec.lemma_contains_tls13_at vs j)
+"#
+    )
+)]
 #[hax_lib::ensures(|result| match result {
     Result::Ok(_) => fstar!("Spec.exact_vector8 client_hello /\\
-                             Spec.non_empty_pairs (Seq.slice client_hello 1 (Seq.length client_hello))"),
+                             Spec.non_empty_pairs (Seq.slice client_hello 1 (Seq.length client_hello)) /\\
+                             Spec.contains_tls13 (Seq.slice client_hello 1 (Seq.length client_hello))"),
     _ => true.to_prop() })]
 fn check_supported_versions(client_hello: &[U8]) -> Result<(), TLSError> {
     check_length_encoding_u8_slice(client_hello)?;
-    check_mem(&[U8(3), U8(4)], &client_hello[1..client_hello.len()])
+    let tls13 = [U8(3), U8(4)];
+    let found = check_mem(&tls13, &client_hello[1..client_hello.len()]);
+    #[cfg(hax)]
+    hax_lib::fstar!(
+        "match found with
+         | Core_models.Result.Result_Ok _ ->
+           lemma_versions_member (tls13 <: t_Slice u8) (Seq.slice client_hello 1 (Seq.length client_hello))
+         | _ -> ()"
+    );
+    found
 }
 
 #[cfg_attr(hax, hax_lib::fstar::before(r#"
@@ -436,7 +759,7 @@ let lemma_key_share_entry (g gx e ks: t_Slice u8)
   = lemma_two_byte_prefix g e;
     assert (Seq.slice ks 4 (Seq.length ks) == Seq.slice e 2 (Seq.length e))
 
-#push-options "--fuel 2"
+#push-options "--fuel 2 --z3rlimit 30"
 /// The ClientHello key_share extension with the single entry (g, gx).
 let lemma_key_shares (g gx e ks w1 w b: t_Slice u8)
   : Lemma (requires Seq.length g == 2 /\ Seq.length gx > 0 /\ is_enc16 e gx /\ ks == Seq.append g e /\
@@ -467,6 +790,8 @@ let lemma_key_shares (g gx e ks w1 w b: t_Slice u8)
             Spec.client_share (Seq.slice (raw b) 6 (Seq.length (raw b))) (group_id algs) ==
               Core_models.Option.Option_Some (raw gx))")),
     _ => true.to_prop() })]
+// P3a M3: measured at the default limit (15) in the full module; given 30.
+#[hax_lib::fstar::options("--z3rlimit 30")]
 fn key_shares(algs: &Algorithms, gx: KemPk) -> Result<Bytes, TLSError> {
     let group = algs.supported_group()?;
     let key_exchange = encode_length_u16(gx)?;
@@ -536,7 +861,8 @@ fn find_key_share(g: &Bytes, ch: &[U8]) -> Result<Bytes, TLSError> {
 #[hax_lib::ensures(|result| match result {
     Result::Ok(_) => fstar!("Spec.client_shares_valid ch"),
     _ => true.to_prop() })]
-#[hax_lib::fstar::options("--fuel 1")]
+// P3a M3: headroom after full-module measurement (peak above 40% of the limit).
+#[hax_lib::fstar::options("--fuel 1 --z3rlimit 30")]
 fn check_key_share_entries(ch: &[U8]) -> Result<(), TLSError> {
     if ch.is_empty() {
         Ok(())
@@ -687,17 +1013,6 @@ fn merge_opts<T>(o1: Option<T>, o2: Option<T>) -> Result<Option<T>, TLSError> {
     hax_lib::fstar::before(
         interface,
         r#"
-/// A returned SNI value and the server_name extension body it came from.
-let sni_rel (s: Bertie_tls.Tls13utils.Byte_types.t_Bytes) (d: t_Slice u8) : prop =
-  raw s == Spec.host_name d
-
-/// A returned key share and the ClientHello key_share extension body.
-let key_share_rel (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms)
-    (k: Bertie_tls.Tls13utils.Byte_types.t_Bytes) (d: t_Slice u8) : prop =
-  Seq.length d >= 2 /\
-  Spec.client_share (Seq.slice d 2 (Seq.length d)) (group_id algs) ==
-    Core_models.Option.Option_Some (raw k)
-
 /// `o` is the field bertie returns for `f`, the body of the spec's first
 /// extension of some type; `rel` relates a returned value to that body.
 let field_rel (#a: Type) (o: Core_models.Option.t_Option a)
@@ -718,7 +1033,9 @@ let client_ext_fields (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms
    | Core_models.Option.Option_Some k -> kind == ext_key_share /\ key_share_rel algs k data
    | _ -> kind <> ext_key_share) /\
   (kind <> ext_pre_shared_key ==>
-     Core_models.Option.Option_None? exts.f_ticket /\ Core_models.Option.Option_None? exts.f_binder)
+     Core_models.Option.Option_None? exts.f_ticket /\ Core_models.Option.Option_None? exts.f_binder) /\
+  (kind == ext_pre_shared_key ==> Core_models.Option.Option_Some? exts.f_ticket) /\
+  (kind == ext_supported_versions ==> Spec.contains_tls13 (Spec.versions true data))
 
 /// The fields bertie returns for a ClientHello extension list, as the spec
 /// reads them: the first (and, by `merge`, only) extension of each type.
@@ -727,7 +1044,13 @@ let client_list_fields (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithm
   field_rel exts.f_sni (Spec.find list ext_server_name) sni_rel /\
   field_rel exts.f_key_share (Spec.find list ext_key_share) (key_share_rel algs) /\
   (Core_models.Option.Option_None? (Spec.find list ext_pre_shared_key) ==>
-     Core_models.Option.Option_None? exts.f_ticket /\ Core_models.Option.Option_None? exts.f_binder)
+     Core_models.Option.Option_None? exts.f_ticket /\ Core_models.Option.Option_None? exts.f_binder) /\
+  (Core_models.Option.Option_Some? (Spec.find list ext_pre_shared_key) ==>
+     Core_models.Option.Option_Some? exts.f_ticket) /\
+  (match Spec.find list ext_supported_versions with
+   | Core_models.Option.Option_Some d -> Spec.contains_tls13 (Spec.versions true d)
+   | _ -> True)
+
 "#
     )
 )]
@@ -737,6 +1060,8 @@ let client_list_fields (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithm
      Spec.extension_body true (Spec.uint16 bytes) (Seq.slice bytes 4 (v len)) /\\
      client_ext_fields algs (Spec.uint16 bytes) (Seq.slice bytes 4 (v len)) exts")),
                                 _ => true.to_prop()})]
+// P3a M3: headroom after full-module measurement (peak above 40% of the limit).
+#[hax_lib::fstar::options("--z3rlimit 30")]
 fn check_extension(algs: &Algorithms, bytes: &[U8]) -> Result<(usize, Extensions), TLSError> {
     if bytes.len() < 4 {
         Err(parse_failed())
@@ -830,11 +1155,15 @@ fn check_extension(algs: &Algorithms, bytes: &[U8]) -> Result<(usize, Extensions
       let data = Seq.slice b 4 (v len) in
       Spec.extension_body false kind data /\\
       ~(Spec.recognized_but_not_for_server_hello kind) /\\
+      (kind == ext_supported_versions ==>
+         Seq.length data == 2 /\\ v (Seq.index data 0) == 3 /\\ v (Seq.index data 1) == 4) /\\
       (match out with
        | Core_models.Option.Option_Some k ->
          kind == mk_usize 51 /\\ Seq.length data >= 4 /\\ raw k == Seq.slice data 4 (Seq.length data)
        | _ -> kind <> mk_usize 51))")),
                                     _ => true.to_prop()})]
+// P3a M3: headroom after full-module measurement (peak above 40% of the limit).
+#[hax_lib::fstar::options("--z3rlimit 30")]
 fn check_server_extension(algs: &Algorithms, b: &[U8]) -> Result<(usize, Option<Bytes>), TLSError> {
     if b.len() < 4 {
         Err(parse_failed())
@@ -950,11 +1279,14 @@ let lemma_client_list_single (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Alg
       (Spec.find rest ext_key_share) (key_share_rel algs);
     assert (Spec.find b ext_pre_shared_key ==
             (if Spec.uint16 b = ext_pre_shared_key then Core_models.Option.Option_Some data
-             else Spec.find rest ext_pre_shared_key))
+             else Spec.find rest ext_pre_shared_key));
+    assert (Spec.find b ext_supported_versions ==
+            (if Spec.uint16 b = ext_supported_versions then Core_models.Option.Option_Some data
+             else Spec.find rest ext_supported_versions))
 
 /// A ClientHello extension list: its first extension, then the rest, for
 /// one merge result `r`.
-#push-options "--split_queries always"
+#push-options "--split_queries always --z3rlimit 30"
 let lemma_client_list_cons_r (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms)
     (b: t_Slice u8) (len: usize) (out out_rest r: t_Extensions)
   : Lemma (requires client_step b len /\ v len < Seq.length b /\
@@ -975,7 +1307,10 @@ let lemma_client_list_cons_r (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Alg
       r.f_key_share (Spec.find rest ext_key_share) (key_share_rel algs);
     assert (Spec.find b ext_pre_shared_key ==
             (if Spec.uint16 b = ext_pre_shared_key then Core_models.Option.Option_Some data
-             else Spec.find rest ext_pre_shared_key))
+             else Spec.find rest ext_pre_shared_key));
+    assert (Spec.find b ext_supported_versions ==
+            (if Spec.uint16 b = ext_supported_versions then Core_models.Option.Option_Some data
+             else Spec.find rest ext_supported_versions))
 #pop-options
 
 /// A ClientHello extension list: its first extension, then the rest.
@@ -1016,25 +1351,40 @@ fn check_extensions_slice(algs: &Algorithms, b: &[U8]) -> Result<Extensions, TLS
     }
 }
 
+// The list facts are wrapped in `rfc` so that `parse_client_hello`, which
+// only passes them on to its soundness lemma, keeps a small proof context.
 #[hax_lib::ensures(|result| match result {
-    Result::Ok(exts) => fstar!("Seq.length (raw b) > 0 /\\ Spec.extensions_valid true (raw b) /\\
-                                client_list_fields algs (raw b) exts"),
+    Result::Ok(exts) => fstar!("Seq.length (raw b) > 0 /\\
+                                rfc (Spec.extensions_valid true (raw b) /\\
+                                     client_list_fields algs (raw b) exts)"),
     _ => true.to_prop() })]
 fn check_extensions(algs: &Algorithms, b: &Bytes) -> Result<Extensions, TLSError> {
-    check_extensions_slice(algs, b.as_raw())
+    let result = check_extensions_slice(algs, b.as_raw());
+    #[cfg(hax)]
+    hax_lib::fstar!(
+        "match result with
+         | Core_models.Result.Result_Ok exts ->
+           rfc_intro (Spec.extensions_valid true (raw b) /\\ client_list_fields algs (raw b) exts)
+         | _ -> ()"
+    );
+    result
 }
 
 #[hax_lib::decreases(b.len().to_int())]
 #[hax_lib::ensures(|result| match result {
     Result::Ok(out) => fstar!("Seq.length b > 0 /\\ Spec.extensions_valid false b /\\
        ~(Spec.has_illegal_server_extension b) /\\
+       (match Spec.find b ext_supported_versions with
+        | Core_models.Option.Option_Some d ->
+          Seq.length d == 2 /\\ v (Seq.index d 0) == 3 /\\ v (Seq.index d 1) == 4
+        | _ -> True) /\\
        (match out, Spec.find b (mk_usize 51) with
         | Core_models.Option.Option_Some k, Core_models.Option.Option_Some d ->
           Seq.length d >= 4 /\\ raw k == Seq.slice d 4 (Seq.length d)
         | Core_models.Option.Option_None, Core_models.Option.Option_None -> True
         | _ -> False)"),
     _ => true.to_prop() })]
-#[hax_lib::fstar::options("--fuel 1")]
+#[hax_lib::fstar::options("--fuel 1 --z3rlimit 30")]
 fn check_server_extensions(algs: &Algorithms, b: &[U8]) -> Result<Option<Bytes>, TLSError> {
     let (len, out) = check_server_extension(algs, b)?;
     #[cfg(hax)]
@@ -1047,9 +1397,14 @@ fn check_server_extensions(algs: &Algorithms, b: &[U8]) -> Result<Option<Bytes>,
                  (if Spec.uint16 b = mk_usize 51
                   then Core_models.Option.Option_Some (Seq.slice b 4 (v len))
                   else Spec.find rest (mk_usize 51)));
+         assert (Spec.find b ext_supported_versions ==
+                 (if Spec.uint16 b = ext_supported_versions
+                  then Core_models.Option.Option_Some (Seq.slice b 4 (v len))
+                  else Spec.find rest ext_supported_versions));
          assert (Seq.length rest == 0 ==>
                  Spec.extensions_valid false rest /\\ ~(Spec.has_illegal_server_extension rest) /\\
-                 Spec.find rest (mk_usize 51) == Core_models.Option.Option_None)"
+                 Spec.find rest (mk_usize 51) == Core_models.Option.Option_None /\\
+                 Spec.find rest ext_supported_versions == Core_models.Option.Option_None)"
     );
     if len == b.len() {
         Ok(out)
@@ -1134,6 +1489,379 @@ pub fn bench_client_hello(
     )
 }
 
+#[cfg_attr(
+    hax,
+    hax_lib::fstar::before(
+        r#"
+/// Five byte strings appended to an empty one, regrouped to the right.
+let lemma_concat5_right (p0 p1 p2 p3 p4: t_Slice u8)
+  : Lemma (Seq.append (Seq.append (Seq.append (Seq.append (Seq.append Seq.empty p0) p1) p2) p3) p4 ==
+           Seq.append p0 (Seq.append p1 (Seq.append p2 (Seq.append p3 p4))))
+  = assert (Seq.equal
+      (Seq.append (Seq.append (Seq.append (Seq.append (Seq.append Seq.empty p0) p1) p2) p3) p4)
+      (Seq.append p0 (Seq.append p1 (Seq.append p2 (Seq.append p3 p4)))))
+
+/// The byte layout of the ClientHello body `build_client_hello` writes.
+#push-options "--z3rlimit 60 --split_queries always"
+let lemma_ch_layout (m body ver cr z sidenc cs csenc comp encext ext: t_Slice u8)
+  : Lemma
+    (requires
+      Seq.length m >= 4 /\ v (Seq.index m 0) == 1 /\
+      65536 * v (Seq.index m 1) + 256 * v (Seq.index m 2) + v (Seq.index m 3) == Seq.length m - 4 /\
+      Seq.slice m 4 (Seq.length m) == body /\
+      body == Seq.append (Seq.append (Seq.append (Seq.append (Seq.append (Seq.append Seq.empty ver) cr)
+                 sidenc) csenc) comp) encext /\
+      Seq.length ver == 2 /\ Seq.index ver 0 == u8_3 /\ Seq.index ver 1 == u8_3 /\
+      Seq.length cr == 32 /\ z == Seq.create 32 (u8_0) /\
+      sidenc == Seq.append (Seq.create 1 (u8_32)) z /\
+      Seq.length cs == 2 /\ is_enc16 csenc cs /\
+      Seq.length comp == 2 /\ Seq.index comp 0 == u8_1 /\ Seq.index comp 1 == u8_0 /\
+      is_enc16 encext ext)
+    (ensures
+      Seq.length body >= 75 /\ Spec.body m == body /\
+      Spec.header m 1 /\ Spec.client_hello_shape body 32 2 /\
+      Spec.client_hello_list body 32 2 == ext /\
+      v (Seq.index body 0) == 3 /\ v (Seq.index body 1) == 3 /\
+      Seq.slice body 2 34 == cr /\ Seq.slice body 35 67 == z /\ Seq.slice body 69 71 == cs /\
+      Seq.index body 72 == u8_0)
+  = lemma_concat6 Seq.empty ver cr sidenc csenc comp encext;
+    assert (Seq.index body 0 == Seq.index ver 0 /\ Seq.index body 1 == Seq.index ver 1);
+    lemma_slice_head body sidenc 34 (34 + Seq.length sidenc);
+    assert (v (Seq.index body 34) == 32);
+    assert (Seq.slice body 35 67 == z);
+    assert (Seq.index body 67 == Seq.index csenc 0 /\ Seq.index body 68 == Seq.index csenc 1);
+    assert (Seq.slice body 69 71 == cs);
+    assert (Seq.index body 71 == u8_1 /\ Seq.index body 72 == u8_0);
+    assert (Seq.slice body 73 (Seq.length body) == encext);
+    lemma_uint16_value encext;
+    assert (Spec.exact_vector16 (Seq.slice body 73 (Seq.length body)));
+    Seq.slice_slice body 73 (Seq.length body) 2 (Seq.length encext);
+    assert (Spec.non_empty_pairs (Seq.slice body 69 71))
+#pop-options
+
+/// The first extension `build_client_hello` writes is server_name.
+#push-options "--z3rlimit 40"
+let lemma_ch_first_ext (ext sn sv sg sa ks: t_Slice u8)
+  : Lemma
+    (requires
+      ext == Seq.append (Seq.append (Seq.append (Seq.append (Seq.append Seq.empty sn) sv) sg) sa) ks /\
+      Seq.length sn >= 4 /\
+      rfc (Spec.envelope ext_server_name sn))
+    (ensures Spec.find ext ext_server_name ==
+             Core_models.Option.Option_Some (Seq.slice sn 4 (Seq.length sn)))
+  = lemma_concat5_right sn sv sg sa ks;
+    rfc_elim (Spec.envelope ext_server_name sn);
+    Spec.lemma_cons_extension true ext_server_name sn
+      (Seq.append sv (Seq.append sg (Seq.append sa ks)))
+#pop-options
+
+/// The extension list `build_client_hello` writes, for a non-empty server
+/// name and key share.
+#push-options "--z3rlimit 160 --split_queries always"
+let lemma_ch_extensions (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms)
+    (ext sn sv sg sa ks: t_Slice u8) (snb gxb: Bertie_tls.Tls13utils.Byte_types.t_Bytes)
+  : Lemma
+    (requires
+      ext == Seq.append (Seq.append (Seq.append (Seq.append (Seq.append Seq.empty sn) sv) sg) sa) ks /\
+      Seq.length (raw snb) > 0 /\ Seq.length (raw gxb) > 0 /\
+      Seq.length ks == Seq.length (raw gxb) + 10 /\
+      rfc (Spec.single_extension true ext_server_name sn /\
+           Spec.host_name (Seq.slice sn 4 (Seq.length sn)) == raw snb) /\
+      rfc (Spec.single_extension true ext_supported_versions sv /\ Spec.offers_tls13 true sv) /\
+      rfc (Spec.single_extension true ext_supported_groups sg) /\
+      rfc (Spec.single_extension true ext_signature_algorithms sa) /\
+      rfc (Spec.single_extension true ext_key_share ks /\
+           Spec.client_share (Seq.slice ks 6 (Seq.length ks)) (group_id algs) ==
+             Core_models.Option.Option_Some (raw gxb)))
+    (ensures
+      client_ext_list_facts algs ext snb gxb)
+  = lemma_concat5_right sn sv sg sa ks;
+    let r3 = Seq.append sa ks in
+    let r2 = Seq.append sg r3 in
+    let r1 = Seq.append sv r2 in
+    rfc_elim (Spec.single_extension true ext_server_name sn /\
+              Spec.host_name (Seq.slice sn 4 (Seq.length sn)) == raw snb);
+    rfc_elim (Spec.single_extension true ext_supported_versions sv /\ Spec.offers_tls13 true sv);
+    rfc_elim (Spec.single_extension true ext_supported_groups sg);
+    rfc_elim (Spec.single_extension true ext_signature_algorithms sa);
+    rfc_elim (Spec.single_extension true ext_key_share ks /\
+              Spec.client_share (Seq.slice ks 6 (Seq.length ks)) (group_id algs) ==
+                Core_models.Option.Option_Some (raw gxb));
+    Spec.lemma_single_envelope true ext_server_name sn;
+    Spec.lemma_single_envelope true ext_supported_versions sv;
+    Spec.lemma_single_envelope true ext_supported_groups sg;
+    Spec.lemma_single_envelope true ext_signature_algorithms sa;
+    Spec.lemma_single_envelope true ext_key_share ks;
+    Seq.append_empty_r ks;
+    Seq.append_empty_r sv;
+    Spec.lemma_empty_list true (Seq.empty #u8);
+    Spec.lemma_cons_extension true ext_supported_versions sv (Seq.empty #u8);
+    Spec.lemma_cons_extension true ext_key_share ks (Seq.empty #u8);
+    Spec.lemma_cons_extension true ext_signature_algorithms sa ks;
+    Spec.lemma_cons_extension true ext_supported_groups sg r3;
+    Spec.lemma_cons_extension true ext_supported_versions sv r2;
+    Spec.lemma_cons_extension true ext_server_name sn r1;
+    Seq.slice_slice ks 4 (Seq.length ks) 2 (Seq.length ks - 4);
+    assert (Spec.extensions_valid true ext /\ Seq.length ext >= 8);
+    assert (Spec.offers_tls13 true ext /\ Spec.unique_extension_types ext);
+    assert (Spec.has ext ext_signature_algorithms /\ Spec.has ext ext_supported_groups /\
+            Spec.has ext ext_key_share);
+    assert (~(Spec.has ext ext_pre_shared_key) /\ ~(Spec.has ext (mk_usize 42)) /\
+            ~(Spec.has ext (mk_usize 44)));
+    assert (Spec.find ext ext_server_name ==
+            Core_models.Option.Option_Some (Seq.slice sn 4 (Seq.length sn)));
+    assert (Spec.find ext ext_key_share ==
+            Core_models.Option.Option_Some (Seq.slice ks 4 (Seq.length ks)));
+    assert (key_share_rel algs gxb (Seq.slice ks 4 (Seq.length ks)))
+#pop-options
+
+#push-options "--z3rlimit 30"
+let lemma_client_ext_written (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms)
+    (ext sn sv sg sa ks: t_Slice u8) (snb gxb: Bertie_tls.Tls13utils.Byte_types.t_Bytes)
+  : Lemma (requires
+      ext == Seq.append (Seq.append (Seq.append (Seq.append (Seq.append Seq.empty sn) sv) sg) sa) ks /\
+      Seq.length sn >= 4 /\ rfc (Spec.envelope ext_server_name sn) /\
+      (Seq.length (raw snb) > 0 ==>
+         rfc (Spec.single_extension true ext_server_name sn /\
+              Spec.host_name (Seq.slice sn 4 (Seq.length sn)) == raw snb)) /\
+      rfc (Spec.single_extension true ext_supported_versions sv /\ Spec.offers_tls13 true sv) /\
+      rfc (Spec.single_extension true ext_supported_groups sg) /\
+      rfc (Spec.single_extension true ext_signature_algorithms sa) /\
+      Seq.length ks == Seq.length (raw gxb) + 10 /\
+      (Seq.length (raw gxb) > 0 ==>
+         rfc (Spec.single_extension true ext_key_share ks /\
+              Spec.client_share (Seq.slice ks 6 (Seq.length ks)) (group_id algs) ==
+                Core_models.Option.Option_Some (raw gxb))))
+          (ensures rfc (client_ext_written algs ext snb gxb))
+  = lemma_ch_first_ext ext sn sv sg sa ks;
+    introduce (Seq.length (raw snb) > 0 /\ Seq.length (raw gxb) > 0) ==>
+                client_ext_list_facts algs ext snb gxb
+    with _. lemma_ch_extensions algs ext sn sv sg sa ks snb gxb;
+    rfc_intro (client_ext_written algs ext snb gxb)
+#pop-options
+
+
+/// The ClientHello bytes `client_hello` builds, read by the spec.
+#push-options "--z3rlimit 80 --split_queries always"
+let lemma_client_hello_written (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms)
+    (m body ver cr z sidenc cs csenc comp encext ext: t_Slice u8)
+    (crb snb gxb crp sidp: Bertie_tls.Tls13utils.Byte_types.t_Bytes)
+  : Lemma
+    (requires
+      Seq.length m >= 4 /\ v (Seq.index m 0) == 1 /\
+      65536 * v (Seq.index m 1) + 256 * v (Seq.index m 2) + v (Seq.index m 3) == Seq.length m - 4 /\
+      Seq.slice m 4 (Seq.length m) == body /\
+      body == Seq.append (Seq.append (Seq.append (Seq.append (Seq.append (Seq.append Seq.empty ver) cr)
+                 sidenc) csenc) comp) encext /\
+      Seq.length ver == 2 /\ Seq.index ver 0 == u8_3 /\ Seq.index ver 1 == u8_3 /\
+      Seq.length cr == 32 /\ cr == raw crb /\
+      z == Seq.create 32 (u8_0) /\
+      sidenc == Seq.append (Seq.create 1 (u8_32)) z /\
+      (match Bertie_tls.Tls13crypto.impl_5__ciphersuite algs with
+       | Core_models.Result.Result_Ok c -> raw c == cs
+       | _ -> False) /\
+      Seq.length cs == 2 /\ is_enc16 csenc cs /\
+      Seq.length comp == 2 /\ Seq.index comp 0 == u8_1 /\ Seq.index comp 1 == u8_0 /\
+      is_enc16 encext ext /\
+      rfc (client_ext_written algs ext snb gxb) /\
+      ((Seq.length (raw snb) > 0 /\ Seq.length (raw gxb) > 0) \/
+       rfc (client_hello_sound algs m crp sidp snb gxb)))
+    (ensures client_hello_written algs m crb snb gxb)
+  = lemma_ch_layout m body ver cr z sidenc cs csenc comp encext ext;
+    reveal_read_hello m;
+    Spec.lemma_read_client_hello m 32 2;
+    rfc_elim (client_ext_written algs ext snb gxb);
+    rfc_or_elim (Seq.length (raw snb) > 0 /\ Seq.length (raw gxb) > 0)
+                (client_hello_sound algs m crp sidp snb gxb);
+    assert (Seq.length (raw snb) > 0 /\ Seq.length (raw gxb) > 0);
+    lemma_uint16_value body;
+    let h = Core_models.Option.Option_Some?._0 (read_hello m) in
+    assert (Spec.vec h.Spec.f_extensions == ext);
+    assert (h.Spec.f_version == legacy_version);
+    lemma_index_at body 72;
+    assert (Seq.length (Spec.vec h.Spec.f_compression) == 1);
+    assert (v (Seq.index (Spec.vec h.Spec.f_compression) 0) == 0);
+    lemma_client_well_formed h ext
+#pop-options
+
+/// `lemma_client_hello_written` as an implication, for `build_client_hello`:
+/// any reparse result the defensive check might supply.
+let lemma_client_hello_built (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms)
+    (m body ver cr z sidenc cs csenc comp encext ext: t_Slice u8)
+    (crb snb gxb: Bertie_tls.Tls13utils.Byte_types.t_Bytes)
+  : Lemma
+    (requires
+      Seq.length m >= 4 /\ v (Seq.index m 0) == 1 /\
+      65536 * v (Seq.index m 1) + 256 * v (Seq.index m 2) + v (Seq.index m 3) == Seq.length m - 4 /\
+      Seq.slice m 4 (Seq.length m) == body /\
+      rfc (body == Seq.append (Seq.append (Seq.append (Seq.append (Seq.append (Seq.append Seq.empty ver) cr)
+                 sidenc) csenc) comp) encext) /\
+      Seq.length ver == 2 /\ Seq.index ver 0 == u8_3 /\ Seq.index ver 1 == u8_3 /\
+      Seq.length cr == 32 /\ cr == raw crb /\
+      z == Seq.create 32 (u8_0) /\
+      Seq.length sidenc == 33 /\ v (Seq.index sidenc 0) == 32 /\ Seq.slice sidenc 1 33 == z /\
+      (match Bertie_tls.Tls13crypto.impl_5__ciphersuite algs with
+       | Core_models.Result.Result_Ok c -> raw c == cs
+       | _ -> False) /\
+      Seq.length cs == 2 /\ is_enc16 csenc cs /\
+      Seq.length comp == 2 /\ Seq.index comp 0 == u8_1 /\ Seq.index comp 1 == u8_0 /\
+      is_enc16 encext ext /\
+      rfc (client_ext_written algs ext snb gxb))
+    (ensures
+      forall (crp sidp: Bertie_tls.Tls13utils.Byte_types.t_Bytes).
+        ((Seq.length (raw snb) > 0 /\ Seq.length (raw gxb) > 0) \/
+         rfc (client_hello_sound algs m crp sidp snb gxb)) ==>
+        rfc (client_hello_written algs m crb snb gxb))
+  = introduce forall (crp sidp: Bertie_tls.Tls13utils.Byte_types.t_Bytes).
+        ((Seq.length (raw snb) > 0 /\ Seq.length (raw gxb) > 0) \/
+         rfc (client_hello_sound algs m crp sidp snb gxb)) ==>
+        rfc (client_hello_written algs m crb snb gxb)
+    with introduce _ ==> _
+    with _. (lemma_session_id_32 sidenc z;
+             rfc_elim (body == Seq.append (Seq.append (Seq.append (Seq.append (Seq.append (Seq.append Seq.empty ver) cr)
+                 sidenc) csenc) comp) encext);
+             lemma_client_hello_written algs m body ver cr z sidenc cs csenc comp encext ext
+               crb snb gxb crp sidp;
+             rfc_intro (client_hello_written algs m crb snb gxb))
+"#
+    )
+)]
+/// The six fields of a hello body, in order. P3a M3: one function, so the
+/// byte layout reaches the ClientHello proof as one opaque fact.
+#[hax_lib::requires(a.len() <= 65546 && b.len() <= 65546 && c.len() <= 65546
+    && d.len() <= 65546 && e.len() <= 65546 && f.len() <= 65546)]
+#[hax_lib::ensures(|result| fstar!("rfc (raw result ==
+    Seq.append (Seq.append (Seq.append (Seq.append (Seq.append (Seq.append Seq.empty (raw a)) (raw b))
+      (raw c)) (raw d)) (raw e)) (raw f))"))]
+fn hello_body(a: Bytes, b: Bytes, c: Bytes, d: Bytes, e: Bytes, f: Bytes) -> Bytes {
+    let out = bytes_concat!(a, b, c, d, e, f);
+    #[cfg(hax)]
+    hax_lib::fstar!(
+        "rfc_intro (raw out ==
+           Seq.append (Seq.append (Seq.append (Seq.append (Seq.append (Seq.append Seq.empty (raw a)) (raw b))
+             (raw c)) (raw d)) (raw e)) (raw f))"
+    );
+    out
+}
+
+/// The five ClientHello extensions, in order (see `hello_body`).
+#[hax_lib::requires(a.len() <= 65546 && b.len() <= 65546 && c.len() <= 65546
+    && d.len() <= 65546 && e.len() <= 65546)]
+#[hax_lib::ensures(|result| fstar!("rfc (raw result ==
+    Seq.append (Seq.append (Seq.append (Seq.append (Seq.append Seq.empty (raw a)) (raw b))
+      (raw c)) (raw d)) (raw e))"))]
+fn hello_extensions(a: Bytes, b: Bytes, c: Bytes, d: Bytes, e: Bytes) -> Bytes {
+    let out = bytes_concat!(a, b, c, d, e);
+    #[cfg(hax)]
+    hax_lib::fstar!(
+        "rfc_intro (raw out ==
+           Seq.append (Seq.append (Seq.append (Seq.append (Seq.append Seq.empty (raw a)) (raw b))
+             (raw c)) (raw d)) (raw e))"
+    );
+    out
+}
+
+/// The five ClientHello extensions bertie sends (split out of
+/// `build_client_hello` so that their proof has a small context).
+#[hax_lib::ensures(|result| match result {
+    Result::Ok(ext) => fstar!("rfc (client_ext_written algorithms (raw ext) server_name kem_pk)"),
+    _ => true.to_prop() })]
+fn client_hello_extensions(
+    algorithms: &Algorithms,
+    kem_pk: &KemPk,
+    server_name: &Bytes,
+) -> Result<Bytes, TLSError> {
+    let server_name_encoded = build_server_name(server_name)?;
+    let supported_versions = supported_versions()?;
+    let supported_groups = supported_groups(algorithms)?;
+    let signature_algorithms = signature_algorithms(algorithms)?;
+    let key_shares = key_shares(algorithms, kem_pk.clone())?;
+    let extensions = hello_extensions(
+        server_name_encoded,
+        supported_versions,
+        supported_groups,
+        signature_algorithms,
+        key_shares,
+    );
+    #[cfg(hax)]
+    hax_lib::fstar!(
+        "rfc_elim (raw extensions ==
+           Seq.append (Seq.append (Seq.append (Seq.append (Seq.append Seq.empty (raw server_name_encoded))
+             (raw supported_versions)) (raw supported_groups)) (raw signature_algorithms)) (raw key_shares));
+         lemma_client_ext_written algorithms (raw extensions) (raw server_name_encoded)
+           (raw supported_versions) (raw supported_groups) (raw signature_algorithms) (raw key_shares)
+           server_name kem_pk"
+    );
+    Ok(extensions)
+}
+
+// P3a M3: the ClientHello construction, split out of `client_hello` so
+// that its round-trip proof has a small context. `client_hello` adds the
+// defensive reparse; together they behave exactly as before.
+#[hax_lib::requires(client_random.len() == 32)]
+#[hax_lib::ensures(|result| match result {
+    Result::Ok((ch, trunc_len)) => (trunc_len <= ch.len() && trunc_len == 0).to_prop().and(fstar!(
+    "~(Bertie_tls.Tls13crypto.impl_5__psk_mode algorithms) /\\
+     Core_models.Option.Option_None? session_ticket /\\
+     (forall (crp sidp: Bertie_tls.Tls13utils.Byte_types.t_Bytes).
+        ((Seq.length (raw server_name) > 0 /\\ Seq.length (raw kem_pk) > 0) \\/
+         rfc (client_hello_sound algorithms (Bertie_tls.Tls13formats.Handshake_data.hraw ch)
+                crp sidp server_name kem_pk)) ==>
+        rfc (client_hello_written algorithms (Bertie_tls.Tls13formats.Handshake_data.hraw ch)
+               client_random server_name kem_pk))")),
+    _ => true.to_prop() })]
+// One continuation query here (the lemma call after the hax `?` chain)
+// needs about 212 resource units (measured) and varies with solver state in
+// the full module; 600 gives headroom. (`client_hello` carried 300 in run 4.)
+#[hax_lib::fstar::options("--z3rlimit 600 --split_queries always")]
+fn build_client_hello(
+    algorithms: &Algorithms,
+    client_random: Random,
+    kem_pk: &KemPk,
+    server_name: &Bytes,
+    session_ticket: &Option<Bytes>,
+) -> Result<(HandshakeData, usize), TLSError> {
+    let version = bytes2(3, 3);
+    let compression_methods = bytes2(1, 0);
+    // const version: &[U8; 2] = &[U8(3), U8(3)];
+    // const compression_methods: &[U8; 2] = &[U8(1), U8(0)];
+    let legacy_session_id = encode_length_u8(&[U8(0); 32])?;
+    let ciphersuite = algorithms.ciphersuite()?;
+    let cipher_suites = encode_length_u16(ciphersuite)?;
+    let extensions = client_hello_extensions(algorithms, kem_pk, server_name)?;
+    // The PSK/ticket check, with early returns so that hax does not wrap the
+    // rest of the function in a nested match (P3a M3; same results).
+    match (algorithms.psk_mode(), session_ticket) {
+        (true, Some(_)) => return tlserr(UNSUPPORTED_ALGORITHM),
+        (false, None) => (),
+        _ => return tlserr(PSK_MODE_MISMATCH),
+    }
+    let trunc_len = 0;
+
+    let encoded_extensions = encode_length_u16(extensions)?;
+
+    let handshake_bytes = hello_body(
+        version,
+        client_random,
+        legacy_session_id,
+        cipher_suites,
+        compression_methods,
+        encoded_extensions,
+    );
+    let client_hello = HandshakeData::from_bytes(HandshakeType::ClientHello, &handshake_bytes)?;
+    #[cfg(hax)]
+    hax_lib::fstar!(
+        "lemma_client_hello_built algorithms
+           (Bertie_tls.Tls13formats.Handshake_data.hraw client_hello) (raw handshake_bytes)
+           (raw version) (raw client_random)
+           (Rust_primitives.Hax.repeat (Bertie_tls.Tls13utils.v_U8 (mk_u8 0)) (mk_usize 32) <: t_Slice u8)
+           (raw legacy_session_id) (raw ciphersuite)
+           (raw cipher_suites) (raw compression_methods) (raw encoded_extensions) (raw extensions)
+           client_random server_name kem_pk"
+    );
+    Ok((client_hello, trunc_len))
+}
+
 /// Build a ClientHello message.
 
 #[cfg_attr(
@@ -1153,7 +1881,7 @@ pub fn bench_client_hello(
 #[hax_lib::requires(client_random.len() == 32)]
 #[hax_lib::ensures(|result| match result {
                                 Result::Ok((ch,trunc_len)) => {
-                                    trunc_len <= ch.len() &&
+                                    (trunc_len <= ch.len() &&
                                     match parse_client_hello(algorithms, &ch) {
                                         Result::Ok((cr,_,sn,pk,st,_,_)) =>
                                             cr == client_random &&
@@ -1161,8 +1889,10 @@ pub fn bench_client_hello(
                                             &sn == server_name &&
                                             &st == session_ticket,
                                         _ => false
-                                    }},
-                                _ => true})]
+                                    }).to_prop().and(fstar!(
+    "rfc (client_hello_written algorithms (Bertie_tls.Tls13formats.Handshake_data.hraw ch)
+            client_random server_name kem_pk)"))},
+                                _ => true.to_prop()})]
 // The P3a builder bodies (with their spec lemmas) are visible in this module
 // and make the defensive-reparse queries here much larger; measured: rlimit
 // 150 fails, 300 passes. Precedent: key_schedule.rs uses 400.
@@ -1178,49 +1908,20 @@ pub(crate) fn client_hello(
     #[cfg(feature = "defensive")]
     let client_random_copy = client_random.clone();
 
-    let version = bytes2(3, 3);
-    let compression_methods = bytes2(1, 0);
-    // const version: &[U8; 2] = &[U8(3), U8(3)];
-    // const compression_methods: &[U8; 2] = &[U8(1), U8(0)];
-    let legacy_session_id = encode_length_u8(&[U8(0); 32])?;
-    let cipher_suites = encode_length_u16(algorithms.ciphersuite()?)?;
-    let server_name_encoded = build_server_name(server_name)?;
-    let supported_versions = supported_versions()?;
-    let supported_groups = supported_groups(algorithms)?;
-    let signature_algorithms = signature_algorithms(algorithms)?;
-    let key_shares = key_shares(algorithms, kem_pk.clone())?;
-
-    let extensions = bytes_concat!(
-        server_name_encoded,
-        supported_versions,
-        supported_groups,
-        signature_algorithms,
-        key_shares
-    );
-    let (trunc_len, extensions) = (match (algorithms.psk_mode(), session_ticket) {
-        (true, Some(_)) => tlserr(UNSUPPORTED_ALGORITHM),
-        (false, None) => Ok((0, extensions)),
-        _ => tlserr(PSK_MODE_MISMATCH),
-    })?;
-
-    let encoded_extensions = encode_length_u16(extensions)?;
-
-    let handshake_bytes = bytes_concat!(
-        version,
+    let (client_hello, trunc_len) = build_client_hello(
+        algorithms,
         client_random,
-        legacy_session_id,
-        cipher_suites,
-        compression_methods,
-        encoded_extensions
-    );
-    let client_hello = HandshakeData::from_bytes(HandshakeType::ClientHello, &handshake_bytes)?;
+        kem_pk,
+        server_name,
+        session_ticket,
+    )?;
 
     // Defensively checking if the serialization is correct
     #[cfg(feature = "defensive")]
     {
         let (
             parsed_client_random,
-            _,
+            _parsed_session_id,
             parsed_server_name,
             parsed_gx,
             parsed_session_ticket,
@@ -1231,6 +1932,12 @@ pub(crate) fn client_hello(
         check_eq(&parsed_server_name, server_name)?;
         check_eq(&parsed_gx, kem_pk)?;
         check_eq_option(&parsed_session_ticket, session_ticket)?;
+        #[cfg(hax)]
+        hax_lib::fstar!(
+            "assert (rfc (client_hello_sound algorithms
+               (Bertie_tls.Tls13formats.Handshake_data.hraw client_hello)
+               parsed_client_random e_parsed_session_id server_name kem_pk))"
+        );
     }
 
     Ok((client_hello, trunc_len))
@@ -1300,6 +2007,149 @@ fn invalid_compression_list() -> Result<(), TLSError> {
     Result::<(), TLSError>::Err(INVALID_COMPRESSION_LIST)
 }
 
+/// The extension checks of `parse_client_hello`, split out so that their
+/// proof has a small context. Returns the server name, key share, ticket,
+/// binder and truncation length.
+#[cfg_attr(
+    hax,
+    hax_lib::fstar::before(
+        r#"
+/// A valid ClientHello key_share body holds a valid client_shares list.
+let lemma_key_share_body (d: t_Slice u8)
+  : Lemma (requires Spec.extension_body true ext_key_share d)
+          (ensures Seq.length d >= 2 /\ Spec.client_shares_valid (Seq.slice d 2 (Seq.length d)))
+  = ()
+
+#push-options "--z3rlimit 100 --split_queries always"
+let lemma_client_list_sound (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms)
+    (list: t_Slice u8) (exts: t_Extensions) (sn gx: Bertie_tls.Tls13utils.Byte_types.t_Bytes)
+  : Lemma
+    (requires
+      rfc (Spec.extensions_valid true list /\ client_list_fields algs list exts) /\
+      Spec.has list ext_supported_versions /\ Spec.has list ext_supported_groups /\
+      Spec.has list ext_signature_algorithms /\
+      Core_models.Option.Option_None? exts.f_ticket /\
+      exts.f_key_share == Core_models.Option.Option_Some gx /\
+      (match exts.f_sni with
+       | Core_models.Option.Option_Some s -> s == sn
+       | _ -> Seq.length (raw sn) == 0))
+    (ensures rfc (client_list_sound algs list sn gx))
+  = rfc_elim (Spec.extensions_valid true list /\ client_list_fields algs list exts);
+    Spec.lemma_find_offers true list;
+    Spec.lemma_find_valid true list ext_server_name;
+    Spec.lemma_find_valid true list ext_key_share;
+    let fk = Spec.find list ext_key_share in
+    assert (Core_models.Option.Option_Some? fk);
+    let dk = Core_models.Option.Option_Some?._0 fk in
+    lemma_key_share_body dk;
+    Spec.lemma_client_share_nonempty (Seq.slice dk 2 (Seq.length dk)) (group_id algs);
+    assert (Spec.offers_tls13 true list);
+    assert (~(Spec.has list ext_pre_shared_key));
+    assert (key_share_rel algs gx dk /\ Seq.length (raw gx) > 0);
+    assert (match Spec.find list ext_server_name with
+            | Core_models.Option.Option_Some d -> sni_rel sn d /\ Seq.length (raw sn) > 0
+            | _ -> Seq.length (raw sn) == 0);
+    rfc_intro (client_list_sound algs list sn gx)
+#pop-options
+"#
+    )
+)]
+#[hax_lib::ensures(|result| match result {
+    Result::Ok((sn, gx, tkt, binder, trunc_len)) => (trunc_len <= ch_len).to_prop().and(fstar!(
+    "~(Bertie_tls.Tls13crypto.impl_5__psk_mode ciphersuite) ==>
+       (rfc (client_list_sound ciphersuite (raw extensions) sn gx) /\\
+        Core_models.Option.Option_None? tkt /\\ Core_models.Option.Option_None? binder /\\
+        v trunc_len == 0)")),
+    _ => true.to_prop() })]
+#[allow(clippy::type_complexity)]
+fn check_client_hello_extensions(
+    ciphersuite: &Algorithms,
+    extensions: &Bytes,
+    ch_len: usize,
+) -> Result<(Bytes, Bytes, Option<Bytes>, Option<Bytes>, usize), TLSError> {
+    let exts = check_extensions(ciphersuite, extensions)?;
+    // RFC 8446 §4.2.1: without supported_versions the client offers TLS 1.2
+    // at most, which bertie never supports.
+    (match check_extension_present(extensions.as_raw(), 0x2b) {
+        Ok(_) => Ok(()),
+        Err(_) => protocol_version_alert(),
+    })?;
+    // RFC 8446 §9.2: supported_groups always (bertie requires key_share),
+    // signature_algorithms unless the hello offers a PSK.
+    check_extension_present(extensions.as_raw(), 0x0a)?;
+    // One expression, so that hax does not duplicate the rest of the function.
+    (if exts.ticket.is_none() {
+        check_extension_present(extensions.as_raw(), 0x0d)
+    } else {
+        Ok(())
+    })?;
+    match (ciphersuite.psk_mode(), exts) {
+        (
+            _,
+            Extensions {
+                sni: _,
+                key_share: None,
+                ticket: _,
+                binder: _,
+            },
+        ) => Err(MISSING_KEY_SHARE),
+        (
+            true,
+            Extensions {
+                sni: Some(sn),
+                key_share: Some(gx),
+                ticket: Some(tkt),
+                binder: Some(binder),
+            },
+        ) => {
+            check(ch_len >= ciphersuite.hash().hash_len() + 3)?;
+            let trunc_len = ch_len - ciphersuite.hash().hash_len() - 3;
+            Ok((sn, gx, Some(tkt), Some(binder), trunc_len))
+        }
+        (
+            true,
+            Extensions {
+                sni: None,
+                key_share: Some(gx),
+                ticket: Some(tkt),
+                binder: Some(binder),
+            },
+        ) => {
+            check(ch_len >= ciphersuite.hash().hash_len() + 3)?;
+            let trunc_len = ch_len - ciphersuite.hash().hash_len() - 3;
+            Ok((Bytes::new(), gx, Some(tkt), Some(binder), trunc_len))
+        }
+        (
+            false,
+            Extensions {
+                sni: Some(sn),
+                key_share: Some(gx),
+                ticket: None,
+                binder: None,
+            },
+        ) => {
+            #[cfg(hax)]
+            hax_lib::fstar!("lemma_client_list_sound ciphersuite (raw extensions) exts sn gx");
+            Ok((sn, gx, None, None, 0))
+        }
+        (
+            false,
+            Extensions {
+                sni: None,
+                key_share: Some(gx),
+                ticket: None,
+                binder: None,
+            },
+        ) => {
+            let sn = Bytes::new();
+            #[cfg(hax)]
+            hax_lib::fstar!("lemma_client_list_sound ciphersuite (raw extensions) exts sn gx");
+            Ok((sn, gx, None, None, 0))
+        }
+        _ => Err(parse_failed()),
+    }
+}
+
 #[cfg(bench)]
 pub fn bench_parse_client_hello(
     ciphersuite: &Algorithms,
@@ -1354,9 +2204,115 @@ reduc forall
                             0)."
     )
 )]
+#[cfg_attr(
+    hax,
+    hax_lib::fstar::before(
+        r#"
+/// ClientHello layout, read by the spec: what bertie's checks establish up
+/// to the extension list, with a valid list holding two extension types.
+#push-options "--z3rlimit 40 --split_queries always"
+let lemma_client_hello_read (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms)
+    (m b: t_Slice u8) (sid n: nat) (sn gx: Bertie_tls.Tls13utils.Byte_types.t_Bytes)
+  : Lemma
+    (requires
+      Seq.length m >= 4 /\ v (Seq.index m 0) == 1 /\
+      65536 * v (Seq.index m 1) + 256 * v (Seq.index m 2) + v (Seq.index m 3) == Seq.length m - 4 /\
+      b == Seq.slice m 4 (Seq.length m) /\
+      Seq.length b >= 41 + sid + n /\
+      v (Seq.index b 34) == sid /\ sid <= 32 /\
+      256 * v (Seq.index b (35 + sid)) + v (Seq.index b (36 + sid)) == n /\ n >= 2 /\ n % 2 == 0 /\
+      v (Seq.index b (37 + sid + n)) == 1 /\
+      256 * v (Seq.index b (39 + sid + n)) + v (Seq.index b (40 + sid + n)) ==
+        Seq.length b - (41 + sid + n) /\
+      rfc (client_list_sound algs (Seq.slice b (41 + sid + n) (Seq.length b)) sn gx))
+    (ensures (match read_hello m with
+              | Core_models.Option.Option_Some h -> Spec.client_hello_fields b sid n h
+              | _ -> False))
+  = let list = Seq.slice b (41 + sid + n) (Seq.length b) in
+    rfc_elim (client_list_sound algs list sn gx);
+    let r3 = Seq.slice b (39 + sid + n) (Seq.length b) in
+    lemma_uint16_value r3;
+    assert (Spec.exact_vector16 r3);
+    Seq.slice_slice b (39 + sid + n) (Seq.length b) 2 (Seq.length r3);
+    assert (Spec.body m == b);
+    assert (Spec.non_empty_pairs (Seq.slice b (37 + sid) (37 + sid + n)));
+    Spec.lemma_two_kinds list ext_supported_versions ext_supported_groups;
+    reveal_read_hello m;
+    Spec.lemma_read_client_hello m sid n
+#pop-options
+
+/// The cipher suite `Algorithms::check` found, as a member of the spec's
+/// cipher_suites field.
+let lemma_suite_member (b: t_Slice u8) (sid n: nat) (cs: t_Slice u8)
+  : Lemma
+    (requires
+      Seq.length b >= 37 + sid + n /\
+      (exists (j: nat). 2 + 2 * (j + 1) <= n + 2 /\
+         Seq.slice (Seq.slice b (35 + sid) (Seq.length b)) (2 + 2 * j) (2 + 2 * (j + 1)) == cs))
+    (ensures
+      (let suites = Seq.slice b (37 + sid) (37 + sid + n) in
+       exists (j: nat). 2 * (j + 1) <= Seq.length suites /\ Seq.slice suites (2 * j) (2 * (j + 1)) == cs))
+  = let suites = Seq.slice b (37 + sid) (37 + sid + n) in
+    let r = Seq.slice b (35 + sid) (Seq.length b) in
+    eliminate exists (j: nat). 2 + 2 * (j + 1) <= n + 2 /\
+         Seq.slice r (2 + 2 * j) (2 + 2 * (j + 1)) == cs
+    returns exists (j: nat). 2 * (j + 1) <= Seq.length suites /\ Seq.slice suites (2 * j) (2 * (j + 1)) == cs
+    with _. (
+      Seq.slice_slice b (37 + sid) (37 + sid + n) (2 * j) (2 * (j + 1));
+      Seq.slice_slice b (35 + sid) (Seq.length b) (2 + 2 * j) (2 + 2 * (j + 1));
+      assert (Seq.slice suites (2 * j) (2 * (j + 1)) == cs))
+
+/// What `parse_client_hello` establishes, given the spec's reading of the
+/// fixed fields and the extension-list facts.
+#push-options "--z3rlimit 40 --split_queries always"
+let lemma_client_hello_sound (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms)
+    (m b: t_Slice u8) (sid n: nat) (cr sidb sn gx: Bertie_tls.Tls13utils.Byte_types.t_Bytes)
+  : Lemma
+    (requires
+      Seq.length b >= 41 + sid + n /\
+      (match read_hello m with
+       | Core_models.Option.Option_Some h -> Spec.client_hello_fields b sid n h
+       | _ -> False) /\
+      v (Seq.index b 0) == 3 /\ v (Seq.index b 1) == 3 /\
+      raw cr == Seq.slice b 2 34 /\ raw sidb == Seq.slice b 35 (35 + sid) /\
+      (match Bertie_tls.Tls13crypto.impl_5__ciphersuite algs with
+       | Core_models.Result.Result_Ok cs ->
+         (let suites = Seq.slice b (37 + sid) (37 + sid + n) in
+          exists (j: nat). 2 * (j + 1) <= Seq.length suites /\
+            Seq.slice suites (2 * j) (2 * (j + 1)) == raw cs)
+       | _ -> False) /\
+      v (Seq.index b (38 + sid + n)) == 0 /\
+      rfc (client_list_sound algs (Seq.slice b (41 + sid + n) (Seq.length b)) sn gx))
+    (ensures rfc (client_hello_sound algs m cr sidb sn gx))
+  = let list = Seq.slice b (41 + sid + n) (Seq.length b) in
+    rfc_elim (client_list_sound algs list sn gx);
+    lemma_uint16_value b;
+    let h = Core_models.Option.Option_Some?._0 (read_hello m) in
+    let hl = Spec.vec h.Spec.f_extensions in
+    assert (hl == list);
+    assert (h.Spec.f_version == legacy_version);
+    assert (Seq.length (Spec.vec h.Spec.f_compression) == 1);
+    lemma_index_at b (38 + sid + n);
+    assert (v (Seq.index (Spec.vec h.Spec.f_compression) 0) == 0);
+    assert (~(Spec.receiver_must_reject h));
+    rfc_intro (client_hello_sound algs m cr sidb sn gx)
+#pop-options
+"#
+    )
+)]
 #[hax_lib::ensures(|result| match result {
-                Result::Ok((_, _, _, _, _, _, trunc_len)) => trunc_len <= client_hello.len(),
-                _ => true})]
+                Result::Ok((cr, sid, sn, gx, tkt, binder, trunc_len)) => (trunc_len <= client_hello.len()).to_prop().and(fstar!(
+    "~(Bertie_tls.Tls13crypto.impl_5__psk_mode ciphersuite) ==>
+       (rfc (client_hello_sound ciphersuite (Bertie_tls.Tls13formats.Handshake_data.hraw client_hello)
+               cr sid sn gx) /\\
+        Core_models.Option.Option_None? tkt /\\ Core_models.Option.Option_None? binder /\\
+        v trunc_len == 0)")),
+                _ => true.to_prop()})]
+// P3a M3: hax's nested `match … { Err(_) => alert() }?` binds leave one
+// unsplit continuation query after the cipher-suite check; with the value
+// contracts of the callees it needs about 66 resource units (measured), so
+// the default of 15 is raised; 200 leaves headroom for full-module variance.
+#[hax_lib::fstar::options("--z3rlimit 200 --split_queries always")]
 pub(super) fn parse_client_hello(
     ciphersuite: &Algorithms,
     client_hello: &HandshakeData,
@@ -1381,7 +2337,7 @@ pub(super) fn parse_client_hello(
     check(ch.len() >= next + 32)?;
     let crand = ch.slice_range(next..next + 32);
     next += 32;
-    let sidlen = length_u8_encoded(&ch[next..ch.len()])?;
+    let sidlen = length_u8_encoded(ch.raw_slice(next..ch.len()))?;
     check(sidlen <= 32)?;
     let sid = ch.slice_range(next + 1..next + 1 + sidlen);
     next = next + 1 + sidlen;
@@ -1397,83 +2353,247 @@ pub(super) fn parse_client_hello(
     next += 2;
     check(ch.len() >= next)?;
     let extensions = ch.slice_range(next..ch.len());
-    let exts = check_extensions(ciphersuite, &extensions)?;
-    // RFC 8446 §4.2.1: without supported_versions the client offers TLS 1.2
-    // at most, which bertie never supports.
-    (match check_extension_present(extensions.as_raw(), 0x2b) {
-        Ok(_) => Ok(()),
-        Err(_) => protocol_version_alert(),
-    })?;
-    // RFC 8446 §9.2: supported_groups always (bertie requires key_share),
-    // signature_algorithms unless the hello offers a PSK.
-    check_extension_present(extensions.as_raw(), 0x0a)?;
-    if exts.ticket.is_none() {
-        check_extension_present(extensions.as_raw(), 0x0d)?;
+    let (sn, gx, tkt, binder, trunc_len) =
+        check_client_hello_extensions(ciphersuite, &extensions, ch.len())?;
+    #[cfg(hax)]
+    hax_lib::fstar!(
+        "if not (Bertie_tls.Tls13crypto.impl_5__psk_mode ciphersuite) then begin
+           let m = Bertie_tls.Tls13formats.Handshake_data.hraw client_hello in
+           lemma_client_hello_read ciphersuite m (raw ch) (v sidlen) (v cslen - 2) sn gx;
+           (match Bertie_tls.Tls13crypto.impl_5__ciphersuite ciphersuite with
+            | Core_models.Result.Result_Ok cs ->
+              lemma_suite_member (raw ch) (v sidlen) (v cslen - 2) (raw cs)
+            | _ -> ());
+           lemma_client_hello_sound ciphersuite m (raw ch) (v sidlen) (v cslen - 2) crand sid sn gx
+         end"
+    );
+    Ok((crand, sid, sn, gx, tkt, binder, trunc_len))
+}
+
+#[cfg_attr(
+    hax,
+    hax_lib::fstar::before(
+        r#"
+/// The non-degenerate case of `server_hello`: given by the construction's
+/// condition or by a successful reparse.
+#push-options "--z3rlimit 40 --split_queries always"
+let lemma_sh_nondeg (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms)
+    (m body sid gy sr: t_Slice u8) (srb gyb: Bertie_tls.Tls13utils.Byte_types.t_Bytes)
+  : Lemma
+    (requires
+      Seq.length m >= 4 /\ v (Seq.index m 0) == 2 /\
+      65536 * v (Seq.index m 1) + 256 * v (Seq.index m 2) + v (Seq.index m 3) == Seq.length m - 4 /\
+      Seq.slice m 4 (Seq.length m) == body /\ Seq.length body >= 35 /\
+      v (Seq.index body 34) == Seq.length sid /\ gy == raw gyb /\
+      ((Seq.length sid <= 32 /\ Seq.length gy > 0 /\
+        ~(sr == Core_models.Array.impl_23__as_slice #u8 (mk_usize 32) Spec.v_RETRY_RANDOM)) \/
+       rfc (server_hello_sound algs m srb gyb)))
+    (ensures Seq.length sid <= 32 /\ Seq.length gy > 0)
+  = assert (Spec.body m == body);
+    reveal_read_hello m;
+    Spec.lemma_read_session_bound m 2;
+    rfc_or_elim (Seq.length sid <= 32 /\ Seq.length gy > 0 /\
+                 ~(sr == Core_models.Array.impl_23__as_slice #u8 (mk_usize 32) Spec.v_RETRY_RANDOM))
+                (server_hello_sound algs m srb gyb)
+#pop-options
+
+/// The ServerHello bytes `server_hello` builds, read by the spec.
+#push-options "--z3rlimit 120 --split_queries always"
+let lemma_server_hello_written (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms)
+    (m body e ver sr sidenc sid cs comp ks sv ext encext gy: t_Slice u8)
+    (srb sidb gyb: Bertie_tls.Tls13utils.Byte_types.t_Bytes)
+  : Lemma
+    (requires
+      Seq.length m >= 4 /\ v (Seq.index m 0) == 2 /\
+      65536 * v (Seq.index m 1) + 256 * v (Seq.index m 2) + v (Seq.index m 3) == Seq.length m - 4 /\
+      Seq.slice m 4 (Seq.length m) == body /\
+      Seq.length e == 0 /\
+      body == Seq.append (Seq.append (Seq.append (Seq.append (Seq.append (Seq.append e ver) sr) sidenc)
+                 cs) comp) encext /\
+      Seq.length ver == 2 /\ Seq.index ver 0 == mk_u8 3 /\ Seq.index ver 1 == mk_u8 3 /\
+      Seq.length sr == 32 /\ sr == raw srb /\
+      Seq.length sid < 256 /\ sid == raw sidb /\
+      sidenc == Seq.append (Seq.create 1 (mk_u8 (Seq.length sid % 256))) sid /\
+      (match Bertie_tls.Tls13crypto.impl_5__ciphersuite algs with
+       | Core_models.Result.Result_Ok c -> raw c == cs
+       | _ -> False) /\
+      Seq.length cs == 2 /\
+      Seq.length comp == 1 /\ Seq.index comp 0 == mk_u8 0 /\
+      is_enc16 encext ext /\ ext == Seq.append ks sv /\
+      gy == raw gyb /\
+      (Seq.length gy > 0 ==> rfc (Spec.single_extension false (mk_usize 51) ks /\
+                                  Seq.slice ks 8 (Seq.length ks) == gy)) /\
+      rfc (Spec.single_extension false (mk_usize 43) sv /\ Spec.offers_tls13 false sv) /\
+      ((Seq.length sid <= 32 /\ Seq.length gy > 0 /\
+        ~(sr == Core_models.Array.impl_23__as_slice #u8 (mk_usize 32) Spec.v_RETRY_RANDOM)) \/
+       rfc (server_hello_sound algs m srb gyb)))
+    (ensures server_hello_written algs m srb sidb gyb)
+  = let sidl = Seq.length sid in
+    lemma_concat6 e ver sr sidenc cs comp encext;
+    assert (Seq.index body 0 == Seq.index ver 0 /\ Seq.index body 1 == Seq.index ver 1);
+    assert (Seq.slice body 2 34 == sr);
+    assert (Seq.index body 34 == Seq.index sidenc 0);
+    FStar.Math.Lemmas.small_mod sidl 256;
+    assert (Seq.index sidenc 0 == mk_u8 sidl);
+    assert (v (Seq.index body 34) == sidl);
+    assert (Spec.body m == body);
+    lemma_sh_nondeg algs m body sid gy sr srb gyb;
+    reveal_read_hello m;
+    rfc_elim (Spec.single_extension false (mk_usize 43) sv /\ Spec.offers_tls13 false sv);
+    rfc_or_elim (Seq.length sid <= 32 /\ Seq.length gy > 0 /\
+                 ~(sr == Core_models.Array.impl_23__as_slice #u8 (mk_usize 32) Spec.v_RETRY_RANDOM))
+                (server_hello_sound algs m srb gyb);
+    rfc_elim (Spec.single_extension false (mk_usize 51) ks /\ Seq.slice ks 8 (Seq.length ks) == gy);
+    assert (Seq.slice body 35 (35 + sidl) == sid);
+    assert (Seq.slice body (35 + sidl) (37 + sidl) == cs);
+    assert (Seq.index body (37 + sidl) == mk_u8 0);
+    assert (Seq.slice body (38 + sidl) (Seq.length body) == encext);
+    lemma_uint16_value encext;
+    assert (Spec.exact_vector16 (Seq.slice body (38 + sidl) (Seq.length body)));
+    Seq.slice_slice body (38 + sidl) (Seq.length body) 2 (Seq.length encext);
+    assert (Spec.server_hello_list body sidl == ext);
+    Spec.lemma_single_envelope false (mk_usize 51) ks;
+    Spec.lemma_single_envelope false (mk_usize 43) sv;
+    Seq.append_empty_r sv;
+    Spec.lemma_empty_list false (Seq.empty #u8);
+    Spec.lemma_cons_extension false (mk_usize 43) sv (Seq.empty #u8);
+    Spec.lemma_cons_extension false (mk_usize 51) ks sv;
+    assert (Spec.extensions_valid false ext /\ Seq.length ext >= 6);
+    reveal_read_hello m;
+    Spec.lemma_read_server_hello m sidl;
+    lemma_uint16_value body;
+    let h = Core_models.Option.Option_Some?._0 (read_hello m) in
+    assert (h.Spec.f_version == legacy_version);
+    assert (Spec.offers_tls13 false ext);
+    assert (Spec.vec h.Spec.f_random == sr);
+    assert (~(sr == Core_models.Array.impl_23__as_slice #u8 (mk_usize 32) Spec.v_RETRY_RANDOM));
+    assert (~(Spec.has_illegal_server_extension ext));
+    assert (~(Spec.receiver_must_reject h));
+    assert (Spec.in_domain h);
+    assert (Spec.unique_extension_types ext);
+    assert (Spec.vec h.Spec.f_compression == comp);
+    assert (Spec.well_formed h);
+    assert (Spec.vec h.Spec.f_session == sid);
+    assert (Spec.vec h.Spec.f_suites == cs);
+    assert (Spec.find ext ext_key_share == Core_models.Option.Option_Some (Seq.slice ks 4 (Seq.length ks)));
+    Seq.slice_slice ks 4 (Seq.length ks) 4 (Seq.length ks - 4);
+    assert (forall (k: usize). Core_models.Option.Option_Some? (Spec.find ext k) <==>
+                               (k == ext_key_share \/ k == ext_supported_versions));
+    assert (Spec.vec h.Spec.f_extensions == ext);
+    let d = Core_models.Option.Option_Some?._0 (Spec.find ext ext_key_share) in
+    assert (Seq.length d > 4 /\ Seq.slice d 4 (Seq.length d) == raw gyb);
+    assert (Spec.vec h.Spec.f_random == raw srb /\ Spec.vec h.Spec.f_session == raw sidb);
+    assert (Core_models.Option.Option_Some? (read_hello m));
+    assert (h == Core_models.Option.Option_Some?._0 (read_hello m));
+    let c = Bertie_tls.Tls13crypto.impl_5__ciphersuite algs in
+    assert (Core_models.Result.Result_Ok? c);
+    assert (Spec.vec h.Spec.f_suites == raw (Core_models.Result.Result_Ok?._0 c));
+    assert (server_hello_written algs m srb sidb gyb)
+#pop-options
+
+/// `lemma_server_hello_written` as an implication, for `build_server_hello`.
+#push-options "--z3rlimit 40"
+let lemma_server_hello_built (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms)
+    (m body e ver sr sidenc sid cs comp ks sv ext encext gy: t_Slice u8)
+    (srb sidb gyb: Bertie_tls.Tls13utils.Byte_types.t_Bytes)
+  : Lemma
+    (requires
+      Seq.length m >= 4 /\ v (Seq.index m 0) == 2 /\
+      65536 * v (Seq.index m 1) + 256 * v (Seq.index m 2) + v (Seq.index m 3) == Seq.length m - 4 /\
+      Seq.slice m 4 (Seq.length m) == body /\
+      Seq.length e == 0 /\
+      body == Seq.append (Seq.append (Seq.append (Seq.append (Seq.append (Seq.append e ver) sr) sidenc)
+                 cs) comp) encext /\
+      Seq.length ver == 2 /\ Seq.index ver 0 == mk_u8 3 /\ Seq.index ver 1 == mk_u8 3 /\
+      Seq.length sr == 32 /\ sr == raw srb /\
+      Seq.length sid < 256 /\ sid == raw sidb /\
+      sidenc == Seq.append (Seq.create 1 (mk_u8 (Seq.length sid % 256))) sid /\
+      (match Bertie_tls.Tls13crypto.impl_5__ciphersuite algs with
+       | Core_models.Result.Result_Ok c -> raw c == cs
+       | _ -> False) /\
+      Seq.length cs == 2 /\
+      Seq.length comp == 1 /\ Seq.index comp 0 == mk_u8 0 /\
+      is_enc16 encext ext /\
+      (~(Bertie_tls.Tls13crypto.impl_5__psk_mode algs) ==> ext == Seq.append ks sv) /\
+      gy == raw gyb /\
+      (Seq.length gy > 0 ==> rfc (Spec.single_extension false (mk_usize 51) ks /\
+                                  Seq.slice ks 8 (Seq.length ks) == gy)) /\
+      rfc (Spec.single_extension false (mk_usize 43) sv /\ Spec.offers_tls13 false sv))
+    (ensures
+      ~(Bertie_tls.Tls13crypto.impl_5__psk_mode algs) ==>
+      ((Seq.length sid <= 32 /\ Seq.length gy > 0 /\
+        ~(sr == Core_models.Array.impl_23__as_slice #u8 (mk_usize 32) Spec.v_RETRY_RANDOM)) \/
+       rfc (server_hello_sound algs m srb gyb)) ==>
+      rfc (server_hello_written algs m srb sidb gyb))
+  = introduce ~(Bertie_tls.Tls13crypto.impl_5__psk_mode algs) ==>
+      (((Seq.length sid <= 32 /\ Seq.length gy > 0 /\
+         ~(sr == Core_models.Array.impl_23__as_slice #u8 (mk_usize 32) Spec.v_RETRY_RANDOM)) \/
+        rfc (server_hello_sound algs m srb gyb)) ==>
+       rfc (server_hello_written algs m srb sidb gyb))
+    with _. introduce
+      ((Seq.length sid <= 32 /\ Seq.length gy > 0 /\
+        ~(sr == Core_models.Array.impl_23__as_slice #u8 (mk_usize 32) Spec.v_RETRY_RANDOM)) \/
+       rfc (server_hello_sound algs m srb gyb)) ==>
+      rfc (server_hello_written algs m srb sidb gyb)
+    with _. (lemma_server_hello_written algs m body e ver sr sidenc sid cs comp ks sv ext encext gy
+               srb sidb gyb;
+             rfc_intro (server_hello_written algs m srb sidb gyb))
+#pop-options
+"#
+    )
+)]
+// P3a M3: the ServerHello construction, split out of `server_hello` so
+// that its round-trip proof has a small context. `server_hello` adds the
+// defensive reparse; together they behave exactly as before.
+#[hax_lib::requires(server_random.len() == 32)]
+#[hax_lib::ensures(|result| match result {
+    Result::Ok(sh) => fstar!(
+    "~(Bertie_tls.Tls13crypto.impl_5__psk_mode algs) ==>
+     ((Seq.length (raw session_id) <= 32 /\\ Seq.length (raw kem_ciphertext) > 0 /\\
+       ~(raw server_random == Core_models.Array.impl_23__as_slice #u8 (mk_usize 32) Spec.v_RETRY_RANDOM)) \\/
+      rfc (server_hello_sound algs (Bertie_tls.Tls13formats.Handshake_data.hraw sh)
+             server_random kem_ciphertext)) ==>
+     rfc (server_hello_written algs (Bertie_tls.Tls13formats.Handshake_data.hraw sh)
+            server_random session_id kem_ciphertext)"),
+    _ => true.to_prop() })]
+// The construction's length obligations needed rlimit 40 in `server_hello`
+// before the split (run 4); the same option moves here with them.
+#[hax_lib::fstar::options("--z3rlimit 100 --split_queries always")]
+fn build_server_hello(
+    algs: &Algorithms,
+    server_random: Random,
+    session_id: &Bytes,
+    kem_ciphertext: &KemPk,
+) -> Result<HandshakeData, TLSError> {
+    let version = bytes2(3, 3);
+    let legacy_session_id = encode_length_u8(session_id.as_raw())?;
+    let ciphersuite = algs.ciphersuite()?;
+    let compression_method = bytes1(0);
+    let key_shares = server_key_shares(algs, kem_ciphertext.clone())?;
+    let supported_version = server_supported_version(algs)?;
+    let mut extensions = key_shares.concat(supported_version);
+    if algs.psk_mode() {
+        extensions = extensions.concat(server_pre_shared_key(algs)?);
     }
-    match (ciphersuite.psk_mode(), exts) {
-        (
-            _,
-            Extensions {
-                sni: _,
-                key_share: None,
-                ticket: _,
-                binder: _,
-            },
-        ) => Err(MISSING_KEY_SHARE),
-        (
-            true,
-            Extensions {
-                sni: Some(sn),
-                key_share: Some(gx),
-                ticket: Some(tkt),
-                binder: Some(binder),
-            },
-        ) => {
-            check(ch.len() >= ciphersuite.hash().hash_len() + 3)?;
-            let trunc_len = ch.len() - ciphersuite.hash().hash_len() - 3;
-            Ok((crand, sid, sn, gx, Some(tkt), Some(binder), trunc_len))
-        }
-        (
-            true,
-            Extensions {
-                sni: None,
-                key_share: Some(gx),
-                ticket: Some(tkt),
-                binder: Some(binder),
-            },
-        ) => {
-            check(ch.len() >= ciphersuite.hash().hash_len() + 3)?;
-            let trunc_len = ch.len() - ciphersuite.hash().hash_len() - 3;
-            Ok((
-                crand,
-                sid,
-                Bytes::new(),
-                gx,
-                Some(tkt),
-                Some(binder),
-                trunc_len,
-            ))
-        }
-        (
-            false,
-            Extensions {
-                sni: Some(sn),
-                key_share: Some(gx),
-                ticket: None,
-                binder: None,
-            },
-        ) => Ok((crand, sid, sn, gx, None, None, 0)),
-        (
-            false,
-            Extensions {
-                sni: None,
-                key_share: Some(gx),
-                ticket: None,
-                binder: None,
-            },
-        ) => Ok((crand, sid, Bytes::new(), gx, None, None, 0)),
-        _ => Err(parse_failed()),
-    }
+    let encoded_extensions = encode_length_u16(extensions)?;
+    let body = bytes_concat!(
+        version,
+        server_random,
+        legacy_session_id,
+        ciphersuite,
+        compression_method,
+        encoded_extensions
+    );
+    let sh = HandshakeData::from_bytes(HandshakeType::ServerHello, &body)?;
+    #[cfg(hax)]
+    hax_lib::fstar!(
+        "lemma_server_hello_built algs (Bertie_tls.Tls13formats.Handshake_data.hraw sh) (raw body)
+           (Seq.empty #u8) (raw version) (raw server_random)
+           (raw legacy_session_id) (raw session_id) (raw ciphersuite) (raw compression_method)
+           (raw key_shares) (raw supported_version) (raw extensions) (raw encoded_extensions)
+           (raw kem_ciphertext) server_random session_id kem_ciphertext"
+    );
+    Ok(sh)
 }
 
 /// Build the server hello message.
@@ -1481,13 +2601,16 @@ pub(super) fn parse_client_hello(
 #[hax_lib::requires(server_random.len() == 32)]
 #[hax_lib::ensures(|result| match result {
     Result::Ok(sh) => {
-        match parse_server_hello(algs, &sh) {
+        (match parse_server_hello(algs, &sh) {
             Result::Ok((sr,ct)) =>
                 sr == server_random &&
                 &ct == kem_ciphertext,
             _ => false
-        }},
-    _ => true})]
+        }).to_prop().and(fstar!(
+    "~(Bertie_tls.Tls13crypto.impl_5__psk_mode algs) ==>
+       rfc (server_hello_written algs (Bertie_tls.Tls13formats.Handshake_data.hraw sh)
+              server_random session_id kem_ciphertext)"))},
+    _ => true.to_prop()})]
 // The value contracts of encode_length_u16/bytes2 (P3a) enlarge this proof's
 // queries; the defensive reparse needs more than the default resource limit.
 #[hax_lib::fstar::options("--z3rlimit 40 --split_queries always")]
@@ -1501,28 +2624,7 @@ pub(crate) fn server_hello(
     #[cfg(feature = "defensive")]
     let server_random_copy = server_random.clone();
 
-    let version = bytes2(3, 3);
-    let legacy_session_id = encode_length_u8(session_id.as_raw())?;
-    let ciphersuite = algs.ciphersuite()?;
-    let compression_method = bytes1(0);
-    let key_shares = server_key_shares(algs, kem_ciphertext.clone())?;
-    let supported_version = server_supported_version(algs)?;
-    let mut extensions = key_shares.concat(supported_version);
-    if algs.psk_mode() {
-        extensions = extensions.concat(server_pre_shared_key(algs)?);
-    }
-    let encoded_extensions = encode_length_u16(extensions)?;
-    let sh = HandshakeData::from_bytes(
-        HandshakeType::ServerHello,
-        &bytes_concat!(
-            version,
-            server_random,
-            legacy_session_id,
-            ciphersuite,
-            compression_method,
-            encoded_extensions
-        ),
-    )?;
+    let sh = build_server_hello(algs, server_random, session_id, kem_ciphertext)?;
 
     // Defensively checking if the serialization is correct
     #[cfg(feature = "defensive")]
@@ -1580,7 +2682,25 @@ const HELLO_RETRY_REQUEST_RANDOM: [U8; 32] = [
 ];
 
 /// Bertie does not support HelloRetryRequest.
+#[cfg_attr(
+    hax,
+    hax_lib::fstar::before(
+        r#"
+/// bertie's HelloRetryRequest Random is the spec's (RFC 8446:1753–1756).
+let lemma_retry_random ()
+  : Lemma ((v_HELLO_RETRY_REQUEST_RANDOM <: t_Slice u8) ==
+           Core_models.Array.impl_23__as_slice #u8 (mk_usize 32) Spec.v_RETRY_RANDOM)
+  = assert (Seq.equal (v_HELLO_RETRY_REQUEST_RANDOM <: t_Slice u8)
+                      (Core_models.Array.impl_23__as_slice #u8 (mk_usize 32) Spec.v_RETRY_RANDOM))
+"#
+    )
+)]
+#[hax_lib::ensures(|result| match result {
+    Result::Ok(_) => fstar!("~(raw server_random == Core_models.Array.impl_23__as_slice #u8 (mk_usize 32) Spec.v_RETRY_RANDOM)"),
+    _ => true.to_prop() })]
 fn check_not_hello_retry_request(server_random: &Random) -> Result<(), TLSError> {
+    #[cfg(hax)]
+    hax_lib::fstar!("lemma_retry_random ()");
     if eq_slice(&HELLO_RETRY_REQUEST_RANDOM, server_random.as_raw()) {
         Err(UNSUPPORTED)
     } else {
@@ -1623,50 +2743,128 @@ fun bertie_tls__tls13formats__server_hello(
 ) = (server_random, gy)."
     )
 )]
+#[cfg_attr(
+    hax,
+    hax_lib::fstar::before(
+        r#"
+#push-options "--fuel 1 --z3rlimit 60 --split_queries always"
+let lemma_server_hello_sound (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms)
+    (m b: t_Slice u8) (sid: nat) (cs sr gy: Bertie_tls.Tls13utils.Byte_types.t_Bytes)
+  : Lemma
+    (requires
+      Seq.length m >= 4 /\ v (Seq.index m 0) == 2 /\
+      65536 * v (Seq.index m 1) + 256 * v (Seq.index m 2) + v (Seq.index m 3) == Seq.length m - 4 /\
+      b == Seq.slice m 4 (Seq.length m) /\
+      Seq.length b >= 40 + sid /\
+      v (Seq.index b 0) == 3 /\ v (Seq.index b 1) == 3 /\
+      raw sr == Seq.slice b 2 34 /\
+      ~(raw sr == Core_models.Array.impl_23__as_slice #u8 (mk_usize 32) Spec.v_RETRY_RANDOM) /\
+      v (Seq.index b 34) == sid /\ sid <= 32 /\
+      Bertie_tls.Tls13crypto.impl_5__ciphersuite algs == Core_models.Result.Result_Ok cs /\
+      raw cs == Seq.slice b (35 + sid) (37 + sid) /\
+      v (Seq.index b (37 + sid)) == 0 /\
+      256 * v (Seq.index b (38 + sid)) + v (Seq.index b (39 + sid)) == Seq.length b - (40 + sid) /\
+      (let list = Seq.slice b (40 + sid) (Seq.length b) in
+       Spec.extensions_valid false list /\ ~(Spec.has_illegal_server_extension list) /\
+       Spec.has list ext_supported_versions /\
+       (match Spec.find list ext_supported_versions with
+        | Core_models.Option.Option_Some d ->
+          Seq.length d == 2 /\ v (Seq.index d 0) == 3 /\ v (Seq.index d 1) == 4
+        | _ -> True) /\
+       (match Spec.find list ext_key_share with
+        | Core_models.Option.Option_Some d -> Seq.length d >= 4 /\ raw gy == Seq.slice d 4 (Seq.length d)
+        | _ -> False)))
+    (ensures rfc (server_hello_sound algs m sr gy))
+  = let list = Seq.slice b (40 + sid) (Seq.length b) in
+    let d43 = Spec.find list ext_supported_versions in
+    assert (Core_models.Option.Option_Some? d43);
+    let d = Core_models.Option.Option_Some?._0 d43 in
+    assert (Seq.length d == 2);
+    assert (v (Seq.index d 0) == 3);
+    assert (v (Seq.index d 1) == 4);
+    lemma_contains_tls13_pair d;
+    let r = Seq.slice b (38 + sid) (Seq.length b) in
+    assert (Seq.index r 0 == Seq.index b (38 + sid) /\ Seq.index r 1 == Seq.index b (39 + sid));
+    lemma_uint16_value r;
+    assert (Spec.exact_vector16 r);
+    Seq.slice_slice b (38 + sid) (Seq.length b) 2 (Seq.length r);
+    assert (Spec.body m == b);
+    Spec.lemma_find_valid false list ext_supported_versions;
+    Spec.lemma_find_valid false list ext_key_share;
+    reveal_read_hello m;
+    Spec.lemma_read_server_hello m sid;
+    Spec.lemma_find_offers false list;
+    lemma_retry_random ();
+    let h = Core_models.Option.Option_Some?._0 (read_hello m) in
+    assert (h.Spec.f_client == false);
+    lemma_uint16_value b;
+    assert (h.Spec.f_version == legacy_version);
+    assert (Seq.length (Spec.vec h.Spec.f_compression) == 1);
+    assert (v (Seq.index (Spec.vec h.Spec.f_compression) 0) == 0);
+    assert (Spec.offers_tls13 false (Spec.vec h.Spec.f_extensions));
+    assert (Spec.vec h.Spec.f_suites == raw cs);
+    assert (raw sr == Spec.vec h.Spec.f_random);
+    assert (~(Spec.has_illegal_server_extension (Spec.vec h.Spec.f_extensions)));
+    assert (~(Spec.receiver_must_reject h));
+    rfc_intro (server_hello_sound algs m sr gy)
+#pop-options
+"#
+    )
+)]
+#[hax_lib::ensures(|result| match result {
+    Result::Ok((sr, gy)) => fstar!("rfc (server_hello_sound algs
+                                      (Bertie_tls.Tls13formats.Handshake_data.hraw server_hello) sr gy)"),
+    _ => true.to_prop() })]
+// P3a M3: headroom after full-module measurement (peak above 40% of the limit).
+#[hax_lib::fstar::options("--z3rlimit 40")]
 pub(crate) fn parse_server_hello(
     algs: &Algorithms,
     server_hello: &HandshakeData,
 ) -> Result<(Random, KemPk), TLSError> {
-    let HandshakeData(server_hello) =
-        server_hello.as_handshake_message(HandshakeType::ServerHello)?;
+    let HandshakeData(sh) = server_hello.as_handshake_message(HandshakeType::ServerHello)?;
     let ver = bytes2(3, 3);
     let cip = algs.ciphersuite()?;
     let comp = bytes1(0);
     let mut next = 0;
-    (match check_eq_with_slice(ver.as_raw(), server_hello.as_raw(), next, next + 2) {
+    (match check_eq_with_slice(ver.as_raw(), sh.as_raw(), next, next + 2) {
         Ok(_) => Ok(()),
         Err(_) => protocol_version_alert(),
     })?;
     next += 2;
-    check(server_hello.len() >= next + 32)?;
-    let srand = server_hello.slice_range(next..next + 32);
+    check(sh.len() >= next + 32)?;
+    let srand = sh.slice_range(next..next + 32);
     check_not_hello_retry_request(&srand)?;
     next += 32;
-    let sidlen = length_u8_encoded(&server_hello[next..server_hello.len()])?;
+    let sidlen = length_u8_encoded(sh.raw_slice(next..sh.len()))?;
     check(sidlen <= 32)?;
     next = next + 1 + sidlen;
-    (match check_eq_with_slice(cip.as_raw(), server_hello.as_raw(), next, next + 2) {
+    (match check_eq_with_slice(cip.as_raw(), sh.as_raw(), next, next + 2) {
         Ok(_) => Ok(()),
         Err(_) => unsupported_cipher_alert(),
     })?;
     next += 2;
-    (match check_eq_with_slice(comp.as_raw(), server_hello.as_raw(), next, next + 1) {
+    (match check_eq_with_slice(comp.as_raw(), sh.as_raw(), next, next + 1) {
         Ok(_) => Ok(()),
         Err(_) => invalid_compression_method_alert(),
     })?;
     next += 1;
-    check(server_hello.len() >= next)?;
-    check_length_encoding_u16(&server_hello.slice_range(next..server_hello.len()))?;
+    check(sh.len() >= next)?;
+    check_length_encoding_u16(&sh.slice_range(next..sh.len()))?;
     next += 2;
-    check(server_hello.len() >= next)?;
-    let gy = check_server_extensions(algs, &server_hello[next..server_hello.len()])?;
+    check(sh.len() >= next)?;
+    let gy = check_server_extensions(algs, sh.raw_slice(next..sh.len()))?;
     // RFC 8446 §4.1.3: without supported_versions the server selects TLS 1.2,
     // which bertie never offers.
-    (match check_extension_present(&server_hello[next..server_hello.len()], 0x2b) {
+    (match check_extension_present(sh.raw_slice(next..sh.len()), 0x2b) {
         Ok(_) => Ok(()),
         Err(_) => protocol_version_alert(),
     })?;
     if let Some(gy) = gy {
+        #[cfg(hax)]
+        hax_lib::fstar!(
+            "lemma_server_hello_sound algs (Bertie_tls.Tls13formats.Handshake_data.hraw server_hello)
+               (raw sh) (v sidlen) cip srand gy"
+        );
         Ok((srand, gy))
     } else {
         Err(MISSING_KEY_SHARE)

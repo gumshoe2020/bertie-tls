@@ -240,6 +240,9 @@ fn compute_psk_binder_zero_rtt(
 }
 
 #[cfg(feature = "client")]
+// P3a M3: parse_server_hello's contract enlarges this proof; headroom over
+// the default (peak 7.7 of 15 measured).
+#[hax_lib::fstar::options("--z3rlimit 30")]
 fn put_server_hello(
     handshake: &HandshakeData,
     state: ClientPostClientHello,
@@ -643,6 +646,10 @@ fn process_psk_binder_zero_rtt(
     }
 }
 
+// P3a M3: the value contracts of server_hello's callees enlarge this proof;
+// its largest query needs about 23 resource units alone and more in the
+// full module (measured), above the default 15.
+#[hax_lib::fstar::options("--z3rlimit 100")]
 fn get_server_hello(
     state: ServerPostClientHello,
     rng: &mut impl CryptoRng,
