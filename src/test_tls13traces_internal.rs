@@ -260,24 +260,23 @@ const ECDSA_P256_SHA256_Key: [u8; 32] = [
 
 #[test]
 fn test_parse_client_hello() {
-    let ch = handshake_data::HandshakeData::from(Bytes::from_hex(client_hello));
-    //   let default_algs = Algorithms(SHA256,CHACHA20_POLY1305,ECDSA_SECP256R1_SHA256,X25519,false,false);
-    let res = parse_client_hello(&TLS_AES_128_GCM_SHA256_X25519_RSA, &ch);
-    let b = res.is_ok();
-    match res {
-        Err(x) => {
-            println!("Error: {}", x);
-        }
-        Ok((cr, sid, sn, gx, tkto, bo, l)) => {
-            println!("Parsed CH!");
-            println!("cr: {}", cr.as_hex());
-            println!("sid: {}", sid.as_hex());
-            println!("sn: {}", sn.as_hex());
-            println!("gx: {}", gx.as_hex());
-            println!("trunc_len: {}", l);
-        }
-    }
-    assert!(b);
+    // Public handshake from RFC 8448 §3.
+    let hello = handshake_data::HandshakeData::from(Bytes::from_hex(client_hello));
+    let (random, sid, server_name, share, ticket, binder, trunc_len) =
+        parse_client_hello(&TLS_AES_128_GCM_SHA256_X25519_RSA, &hello).unwrap();
+    assert_eq!(
+        random.as_hex(),
+        "cb34ecb1e78163ba1c38c6dacb196a6dffa21a8d9912ec18a2ef6283024dece7"
+    );
+    assert_eq!(
+        share.as_hex(),
+        "99381de560e4bd43d23d8e435a7dbafeb3c06e51c13cae4d5413691e529aaf2c"
+    );
+    assert_eq!(sid.len(), 0);
+    assert_eq!(server_name.as_hex(), "736572766572");
+    assert!(ticket.is_none());
+    assert!(binder.is_none());
+    assert_eq!(trunc_len, 0);
 }
 
 #[test]
@@ -346,21 +345,17 @@ fn test_parse_client_hello_roundtrip() {
 
 #[test]
 fn test_parse_server_hello() {
-    let sh = handshake_data::HandshakeData::from(Bytes::from_hex(server_hello));
-    //   let default_algs = Algorithms(SHA256,AES_128_GCM,ECDSA_SECP256R1_SHA256,X25519,false,false);
-    let res = parse_server_hello(&TLS_AES_128_GCM_SHA256_X25519_RSA, &sh);
-    let b = res.is_ok();
-    match res {
-        Err(x) => {
-            println!("Error: {}", x);
-        }
-        Ok((sr, gy)) => {
-            println!("Parsed SH!");
-            println!("sr: {}", sr.as_hex());
-            println!("gy: {}", gy.as_hex());
-        }
-    }
-    assert!(b);
+    // Public handshake from RFC 8448 §3.
+    let hello = handshake_data::HandshakeData::from(Bytes::from_hex(server_hello));
+    let (random, share) = parse_server_hello(&TLS_AES_128_GCM_SHA256_X25519_RSA, &hello).unwrap();
+    assert_eq!(
+        random.as_hex(),
+        "a6af06a4121860dc5e6e60249cd34c95930c8ac5cb1434dac155772ed3e26928"
+    );
+    assert_eq!(
+        share.as_hex(),
+        "c9828876112095fe66762bdbf7c672e156d6cc253b833df1dd69b1b04e751f0f"
+    );
 }
 
 #[test]
@@ -729,4 +724,99 @@ fn test_finished() {
         _ => b = false,
     }
     assert!(b);
+}
+
+#[test]
+fn rfc8448_section3_hello_fields() {
+    let client_extensions = [
+        (0, "0009000006736572766572"),
+        (0xff01, "00"),
+        (10, "0012001d00170018001901000101010201030104"),
+        (35, ""),
+        (
+            51,
+            "0024001d002099381de560e4bd43d23d8e435a7dbafeb3c06e51c13cae4d5413691e529aaf2c",
+        ),
+        (43, "020304"),
+        (
+            13,
+            "001e040305030603020308040805080604010501060102010402050206020202",
+        ),
+        (45, "0101"),
+        (28, "4001"),
+    ];
+    let server_extensions = [
+        (
+            51,
+            "001d0020c9828876112095fe66762bdbf7c672e156d6cc253b833df1dd69b1b04e751f0f",
+        ),
+        (43, "0304"),
+    ];
+    for (wire, client, length, suites, random, extensions) in [
+        (
+            client_hello,
+            true,
+            192,
+            "130113031302",
+            "cb34ecb1e78163ba1c38c6dacb196a6dffa21a8d9912ec18a2ef6283024dece7",
+            client_extensions.as_slice(),
+        ),
+        (
+            server_hello,
+            false,
+            86,
+            "1301",
+            "a6af06a4121860dc5e6e60249cd34c95930c8ac5cb1434dac155772ed3e26928",
+            server_extensions.as_slice(),
+        ),
+    ] {
+        let bytes = Bytes::from_hex(wire).declassify();
+        let h = rfc8446_spec::read(&bytes).unwrap();
+        assert!(rfc8446_spec::well_formed(&h));
+        assert_eq!(bytes.len(), length + 4);
+        assert_eq!(h.client, client);
+        assert_eq!(h.version, 0x0303);
+        assert_eq!(Bytes::from_slice(&h.random).as_hex(), random);
+        assert!(h.session.is_empty());
+        assert_eq!(Bytes::from_slice(&h.suites).as_hex(), suites);
+        assert_eq!(h.compression, [0]);
+        let entries = rfc8446_spec::entries(&h.extensions);
+        assert_eq!(entries.len(), extensions.len());
+        let message = HandshakeData::from(Bytes::from_slice(&bytes));
+        let spec_share = rfc8446_spec::find(&h.extensions, 51).unwrap();
+        if client {
+            let (actual_random, sid, name, key, ticket, binder, truncation) =
+                parse_client_hello(&TLS_AES_128_GCM_SHA256_X25519_RSA, &message).unwrap();
+            assert_eq!(actual_random.declassify(), h.random);
+            assert_eq!(sid.declassify(), h.session);
+            let sni = rfc8446_spec::find(&h.extensions, 0).unwrap();
+            assert_eq!(name.declassify(), rfc8446_spec::host_name(sni));
+            let spec_key = rfc8446_spec::client_share(&spec_share[2..], 0x001d).unwrap();
+            assert_eq!(key.declassify(), spec_key);
+            assert_eq!(spec_key, &spec_share[6..]);
+            assert!(ticket.is_none() && binder.is_none());
+            assert_eq!(truncation, 0);
+        } else {
+            let (actual_random, key) =
+                parse_server_hello(&TLS_AES_128_GCM_SHA256_X25519_RSA, &message).unwrap();
+            assert_eq!(actual_random.declassify(), h.random);
+            assert_eq!(key.declassify(), spec_share[4..]);
+        }
+        for ((ext_kind, ext_data), (kind, data)) in entries.iter().zip(extensions) {
+            assert_eq!(*ext_kind, *kind as usize);
+            assert_eq!(Bytes::from_slice(ext_data).as_hex(), *data);
+        }
+    }
+}
+
+#[test]
+fn rfc8448_spec_requires_exact_handshake_length() {
+    for wire in [client_hello, server_hello] {
+        let mut bytes = Bytes::from_hex(wire).declassify();
+        for end in 0..bytes.len() {
+            assert!(rfc8446_spec::read(&bytes[..end]).is_none());
+        }
+        bytes.push(0);
+        assert!(rfc8446_spec::read(&bytes).is_none());
+    }
 }
