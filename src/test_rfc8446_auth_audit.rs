@@ -445,6 +445,17 @@ rejects!(
         ]))
     }
 );
+rejects!(
+    ee_contains_signature_algorithms,
+    ee_spec_rejects,
+    ee_bertie_accepts,
+    {
+        ee(&concat(&[
+            &rfc_ee_list(),
+            &extensions(&[(13, "000408040403")]),
+        ]))
+    }
+);
 
 // ---- Deviation audit: Certificate (RFC 8446:3565–3575) ----
 
