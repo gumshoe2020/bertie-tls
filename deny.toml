@@ -14,7 +14,7 @@ multiple-versions = "warn"
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
-allow-git = ["https://github.com/cryspen/libcrux"]
+allow-git = []
 
 [licenses]
 # Permissive licenses compatible with the project's Apache-2.0/MIT terms.

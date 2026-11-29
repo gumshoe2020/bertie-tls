@@ -5,10 +5,7 @@ edition = "2021"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
-[dependencies]
-bertie-tls = { version = "0.1.0-pre.2", path = "..", features = ["client"] }
-libcrux-platform = { git = "https://github.com/cryspen/libcrux" }
-tracing-subscriber = "0.3"
-
 [dev-dependencies]
+bertie-tls = { version = "0.1.0-pre.2", path = "..", features = ["client"] }
 rand = "0.9"
+tracing-subscriber = "0.3"
