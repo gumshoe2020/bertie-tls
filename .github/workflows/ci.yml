@@ -59,7 +59,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           repository: gumshoe2020/formal-coverage
-          ref: 9f28c8bf76bd8dc027961c2a2b08190db9ace723 # v1.13.2
+          ref: ac32ffc1b09f9ee433c3f8ea608ffd00d3777fc6 # v1.13.3
           path: formal-coverage-src
       - name: Build pinned coverage kit (its receipt tests run the binary)
         run: cargo build --locked --manifest-path formal-coverage-src/Cargo.toml
