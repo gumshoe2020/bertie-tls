@@ -416,6 +416,20 @@ rejects!(
     ee_bertie_accepts,
     { handshake(8, &pushed(u16_prefixed(&rfc_ee_list()), 0)) }
 );
+rejects!(
+    ee_extension_data_longer_than_length,
+    ee_spec_rejects,
+    ee_bertie_accepts,
+    {
+        // record_size_limit declares 1 byte but carries 2.
+        ee(&concat(&[
+            &extensions(&[(10, "0012001d00170018001901000101010201030104")]),
+            &hex("001c0001"),
+            &hex("4001"),
+            &extensions(&[(0, "")]),
+        ]))
+    }
+);
 
 // ---- Deviation audit: Certificate (RFC 8446:3565–3575) ----
 
