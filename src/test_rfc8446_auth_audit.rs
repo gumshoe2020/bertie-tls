@@ -468,6 +468,12 @@ rejects!(
     ee_bertie_accepts,
     { ee(&concat(&[&rfc_ee_list(), &extensions(&[(43, "0304")])])) }
 );
+rejects!(
+    ee_contains_psk_key_exchange_modes,
+    ee_spec_rejects,
+    ee_bertie_accepts,
+    { ee(&concat(&[&rfc_ee_list(), &extensions(&[(45, "0101")])])) }
+);
 
 // ---- Deviation audit: Certificate (RFC 8446:3565–3575) ----
 
