@@ -9,5 +9,4 @@ edition = "2021"
 hex = "0.4.3"
 tracing = "0.1"
 bertie-tls = { path = ".." }
-anyhow = "1"
 thiserror = "1"

@@ -12,9 +12,11 @@ path = "src/tls13client.rs"
 [dependencies]
 anyhow = "1"
 bertie-tls = { path = "../", features = ["test_utils", "client"] }
-hex = "0.4.3"
 rand = "0.9"
 record = { path = "../record" }
 tracing = "0.1"
 tracing-subscriber = "0.3"
 clap = { version = "4.4.8", features = ["derive"] }
+
+[dev-dependencies]
+hex = "0.4.3"
