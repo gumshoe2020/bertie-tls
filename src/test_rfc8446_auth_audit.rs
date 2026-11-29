@@ -615,6 +615,12 @@ rejects!(
     certificate_bertie_accepts,
     { rfc_certificate_with(&entry(&rfc_cert(), &extensions(&[(0, "")]))) }
 );
+rejects!(
+    cert_entry_contains_key_share,
+    certificate_spec_rejects,
+    certificate_bertie_accepts,
+    { rfc_certificate_with(&entry(&rfc_cert(), &extensions(&[(51, "001d00020102")]))) }
+);
 
 // ---- Deviation audit: CertificateVerify (RFC 8446:3837–3840) ----
 
