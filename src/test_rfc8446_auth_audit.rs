@@ -576,6 +576,18 @@ rejects!(
         with_byte(hex(RFC8448_CERTIFICATE), 444, 1)
     }
 );
+rejects!(
+    cert_entry_extensions_length_short,
+    certificate_spec_rejects,
+    certificate_bertie_accepts,
+    {
+        // The entry carries status_request (5) with empty data, but its block
+        // length says 3 of the 4 bytes, so the block holds a cut envelope and one
+        // byte is left over in the list.
+        let e = concat(&[&u24_prefixed(&rfc_cert()), &hex("0003"), &hex("00050000")]);
+        rfc_certificate_with(&e)
+    }
+);
 
 // ---- Deviation audit: CertificateVerify (RFC 8446:3837–3840) ----
 
