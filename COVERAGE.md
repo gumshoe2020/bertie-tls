@@ -240,9 +240,16 @@ log lines are shortened in the displayed log (full logs stay in the artifact). N
 both versions give main `de82880` the same numbers as v1.12.4 (4,158 proven-extracted, 251 tested, 159 trusted
 and 551 unverified first-party security runtime lines).
 
+**formal-coverage v1.13.2 (2026-11-28).** Fixes a measurement bug. Blank lines inside a hax proof attribute
+counted as proof lines but not as code lines, so subtracting proof lines from code lines could wrap below zero.
+`hash_empty` (90 proof lines against 81 code lines) was recorded as 2^64 − 9 lines in main's floor, and earlier
+totals silently absorbed it as −9. Proof lines now count only lines that also count as code, an underflow stops
+the run, and the ratchet rejects records with impossible counts. Units with blank lines inside hax proof
+attributes gain lines (`hash_empty`: 4 runtime lines, 77 inline proof lines).
+
 ## Reproduction and pins
 
-- formal-coverage v1.13.1, public commit `9bc78bd0331fad8c90d7c390349527482cecd325`.
+- formal-coverage v1.13.2, public commit `9f28c8bf76bd8dc027961c2a2b08190db9ace723`.
   All three shared CI actions pin this commit, which also pins the measurement tool.
 - ProVerif `2.05`, official source
   `https://bblanche.gitlabpages.inria.fr/proverif/proverif2.05.tar.gz`,
