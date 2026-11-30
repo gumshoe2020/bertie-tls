@@ -918,3 +918,13 @@ fn deviation_receiver_protected_change_cipher_spec() {
     assert_eq!(spec_receive(&kiv, 7, &rec), None, "spec accepts");
     assert_eq!(bertie_receive(&kiv, 7, &rec), None, "bertie accepts");
 }
+
+/// RFC 8446:4634–4638: a handshake record with zero-length content is an
+/// unexpected_message (here the type is followed by padding only).
+#[test]
+fn deviation_receiver_empty_handshake_content() {
+    let kiv = test_key_iv();
+    let rec = protect(&kiv, 7, &inner(&[], SH, 3));
+    assert_eq!(spec_receive(&kiv, 7, &rec), None, "spec accepts");
+    assert_eq!(bertie_receive(&kiv, 7, &rec), None, "bertie accepts");
+}
