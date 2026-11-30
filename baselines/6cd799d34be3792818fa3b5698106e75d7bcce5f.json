@@ -1,0 +1,3735 @@
+{
+  "inventory": [
+    {
+      "end_line": 130,
+      "file": "src/der.rs",
+      "id": "bertie_tls::der::der_uint_valid",
+      "inline_proof_sloc": 0,
+      "line": 112,
+      "sloc": 11,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 340,
+      "file": "src/der.rs",
+      "id": "bertie_tls::der::skip_zeros",
+      "inline_proof_sloc": 6,
+      "line": 323,
+      "sloc": 11,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 365,
+      "file": "src/der.rs",
+      "id": "bertie_tls::der::encode_uint",
+      "inline_proof_sloc": 8,
+      "line": 346,
+      "sloc": 9,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 392,
+      "file": "src/der.rs",
+      "id": "bertie_tls::der::encode_ecdsa_signature",
+      "inline_proof_sloc": 11,
+      "line": 367,
+      "sloc": 14,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 427,
+      "file": "src/der.rs",
+      "id": "bertie_tls::der::uint_to_32_bytes",
+      "inline_proof_sloc": 16,
+      "line": 398,
+      "sloc": 12,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 472,
+      "file": "src/der.rs",
+      "id": "bertie_tls::der::decode_ecdsa_signature",
+      "inline_proof_sloc": 10,
+      "line": 429,
+      "sloc": 33,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 34,
+      "file": "src/server.rs",
+      "id": "bertie_tls::server::ServerDB::new",
+      "inline_proof_sloc": 0,
+      "line": 19,
+      "sloc": 13,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 60,
+      "file": "src/server.rs",
+      "id": "bertie_tls::server::psk_offered",
+      "inline_proof_sloc": 0,
+      "line": 54,
+      "sloc": 7,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 89,
+      "file": "src/server.rs",
+      "id": "bertie_tls::server::lookup_db",
+      "inline_proof_sloc": 0,
+      "line": 62,
+      "sloc": 24,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 21,
+      "file": "src/stream/bertie_stream.rs",
+      "id": "bertie_tls::stream::bertie_stream::From<std::io::Error>forBertieError::from",
+      "inline_proof_sloc": 0,
+      "line": 19,
+      "sloc": 3,
+      "status": "tested"
+    },
+    {
+      "end_line": 27,
+      "file": "src/stream/bertie_stream.rs",
+      "id": "bertie_tls::stream::bertie_stream::From<TLSError>forBertieError::from",
+      "inline_proof_sloc": 0,
+      "line": 25,
+      "sloc": 3,
+      "status": "tested"
+    },
+    {
+      "end_line": 32,
+      "file": "src/stream/bertie_stream.rs",
+      "id": "bertie_tls::stream::bertie_stream::TlsStream::write_tls",
+      "inline_proof_sloc": 0,
+      "line": 31,
+      "sloc": 1,
+      "status": "unverified"
+    },
+    {
+      "end_line": 35,
+      "file": "src/stream/bertie_stream.rs",
+      "id": "bertie_tls::stream::bertie_stream::TlsStream::read_tls",
+      "inline_proof_sloc": 0,
+      "line": 34,
+      "sloc": 1,
+      "status": "unverified"
+    },
+    {
+      "end_line": 38,
+      "file": "src/stream/bertie_stream.rs",
+      "id": "bertie_tls::stream::bertie_stream::TlsStream::stream_mut",
+      "inline_proof_sloc": 0,
+      "line": 37,
+      "sloc": 1,
+      "status": "unverified"
+    },
+    {
+      "end_line": 95,
+      "file": "src/stream/bertie_stream.rs",
+      "id": "bertie_tls::stream::bertie_stream::read_record",
+      "inline_proof_sloc": 0,
+      "line": 48,
+      "sloc": 33,
+      "status": "unverified"
+    },
+    {
+      "end_line": 36,
+      "file": "src/stream/client.rs",
+      "id": "bertie_tls::stream::client::<Stream:Read+Write>ClientState<Stream>::new",
+      "inline_proof_sloc": 0,
+      "line": 29,
+      "sloc": 7,
+      "status": "tested"
+    },
+    {
+      "end_line": 53,
+      "file": "src/stream/client.rs",
+      "id": "bertie_tls::stream::client::<T:Read+Write>TlsStream<T>forClientState<T>::write_tls",
+      "inline_proof_sloc": 0,
+      "line": 40,
+      "sloc": 11,
+      "status": "unverified"
+    },
+    {
+      "end_line": 72,
+      "file": "src/stream/client.rs",
+      "id": "bertie_tls::stream::client::<T:Read+Write>TlsStream<T>forClientState<T>::read_tls",
+      "inline_proof_sloc": 0,
+      "line": 55,
+      "sloc": 17,
+      "status": "unverified"
+    },
+    {
+      "end_line": 76,
+      "file": "src/stream/client.rs",
+      "id": "bertie_tls::stream::client::<T:Read+Write>TlsStream<T>forClientState<T>::stream_mut",
+      "inline_proof_sloc": 0,
+      "line": 74,
+      "sloc": 3,
+      "status": "unverified"
+    },
+    {
+      "end_line": 91,
+      "file": "src/stream/client.rs",
+      "id": "bertie_tls::stream::client::<Stream:Read+Write>BertieStream<ClientState<Stream>>::open_with_stream",
+      "inline_proof_sloc": 0,
+      "line": 80,
+      "sloc": 11,
+      "status": "tested"
+    },
+    {
+      "end_line": 110,
+      "file": "src/stream/client.rs",
+      "id": "bertie_tls::stream::client::BertieStream<ClientState<TcpStream>>::client",
+      "inline_proof_sloc": 0,
+      "line": 95,
+      "sloc": 11,
+      "status": "tested"
+    },
+    {
+      "end_line": 121,
+      "file": "src/stream/client.rs",
+      "id": "bertie_tls::stream::client::BertieStream<ClientState<TcpStream>>::open",
+      "inline_proof_sloc": 0,
+      "line": 112,
+      "sloc": 9,
+      "status": "tested"
+    },
+    {
+      "end_line": 222,
+      "file": "src/stream/client.rs",
+      "id": "bertie_tls::stream::client::BertieStream<ClientState<TcpStream>>::start",
+      "inline_proof_sloc": 0,
+      "line": 123,
+      "sloc": 70,
+      "status": "unverified"
+    },
+    {
+      "end_line": 229,
+      "file": "src/stream/client.rs",
+      "id": "bertie_tls::stream::client::BertieStream<ClientState<TcpStream>>::write_all",
+      "inline_proof_sloc": 0,
+      "line": 224,
+      "sloc": 6,
+      "status": "unverified"
+    },
+    {
+      "end_line": 236,
+      "file": "src/stream/client.rs",
+      "id": "bertie_tls::stream::client::BertieStream<ClientState<TcpStream>>::read",
+      "inline_proof_sloc": 0,
+      "line": 231,
+      "sloc": 3,
+      "status": "tested"
+    },
+    {
+      "end_line": 244,
+      "file": "src/stream/client.rs",
+      "id": "bertie_tls::stream::client::BertieStream<ClientState<TcpStream>>::write",
+      "inline_proof_sloc": 0,
+      "line": 238,
+      "sloc": 4,
+      "status": "tested"
+    },
+    {
+      "end_line": 47,
+      "file": "src/stream/server.rs",
+      "id": "bertie_tls::stream::server::<Stream:Read+Write>ServerState<Stream>::new",
+      "inline_proof_sloc": 0,
+      "line": 39,
+      "sloc": 8,
+      "status": "tested"
+    },
+    {
+      "end_line": 64,
+      "file": "src/stream/server.rs",
+      "id": "bertie_tls::stream::server::<Stream:Read+Write>TlsStream<Stream>forServerState<Stream>::write_tls",
+      "inline_proof_sloc": 0,
+      "line": 51,
+      "sloc": 11,
+      "status": "unverified"
+    },
+    {
+      "end_line": 83,
+      "file": "src/stream/server.rs",
+      "id": "bertie_tls::stream::server::<Stream:Read+Write>TlsStream<Stream>forServerState<Stream>::read_tls",
+      "inline_proof_sloc": 0,
+      "line": 66,
+      "sloc": 17,
+      "status": "unverified"
+    },
+    {
+      "end_line": 87,
+      "file": "src/stream/server.rs",
+      "id": "bertie_tls::stream::server::<Stream:Read+Write>TlsStream<Stream>forServerState<Stream>::stream_mut",
+      "inline_proof_sloc": 0,
+      "line": 85,
+      "sloc": 3,
+      "status": "unverified"
+    },
+    {
+      "end_line": 106,
+      "file": "src/stream/server.rs",
+      "id": "bertie_tls::stream::server::<Stream:Read+Write>BertieStream<ServerState<Stream>>::server_with_stream",
+      "inline_proof_sloc": 0,
+      "line": 91,
+      "sloc": 14,
+      "status": "unverified"
+    },
+    {
+      "end_line": 186,
+      "file": "src/stream/server.rs",
+      "id": "bertie_tls::stream::server::BertieStream<ServerState<TcpStream>>::server",
+      "inline_proof_sloc": 0,
+      "line": 110,
+      "sloc": 20,
+      "status": "tested"
+    },
+    {
+      "end_line": 235,
+      "file": "src/stream/server.rs",
+      "id": "bertie_tls::stream::server::BertieStream<ServerState<TcpStream>>::connect",
+      "inline_proof_sloc": 0,
+      "line": 188,
+      "sloc": 39,
+      "status": "tested"
+    },
+    {
+      "end_line": 248,
+      "file": "src/stream/server.rs",
+      "id": "bertie_tls::stream::server::BertieStream<ServerState<TcpStream>>::close",
+      "inline_proof_sloc": 0,
+      "line": 237,
+      "sloc": 10,
+      "status": "unverified"
+    },
+    {
+      "end_line": 263,
+      "file": "src/stream/server.rs",
+      "id": "bertie_tls::stream::server::BertieStream<ServerState<TcpStream>>::check_ccs_message",
+      "inline_proof_sloc": 0,
+      "line": 250,
+      "sloc": 14,
+      "status": "unverified"
+    },
+    {
+      "end_line": 273,
+      "file": "src/stream/server.rs",
+      "id": "bertie_tls::stream::server::BertieStream<ServerState<TcpStream>>::write_all",
+      "inline_proof_sloc": 0,
+      "line": 265,
+      "sloc": 6,
+      "status": "unverified"
+    },
+    {
+      "end_line": 280,
+      "file": "src/stream/server.rs",
+      "id": "bertie_tls::stream::server::BertieStream<ServerState<TcpStream>>::read",
+      "inline_proof_sloc": 0,
+      "line": 275,
+      "sloc": 3,
+      "status": "tested"
+    },
+    {
+      "end_line": 288,
+      "file": "src/stream/server.rs",
+      "id": "bertie_tls::stream::server::BertieStream<ServerState<TcpStream>>::write",
+      "inline_proof_sloc": 0,
+      "line": 282,
+      "sloc": 4,
+      "status": "tested"
+    },
+    {
+      "end_line": 333,
+      "file": "src/stream/server.rs",
+      "id": "bertie_tls::stream::server::init_db",
+      "inline_proof_sloc": 0,
+      "line": 291,
+      "sloc": 36,
+      "status": "unverified"
+    },
+    {
+      "end_line": 343,
+      "file": "src/stream/server.rs",
+      "id": "bertie_tls::stream::server::read_file",
+      "inline_proof_sloc": 0,
+      "line": 335,
+      "sloc": 7,
+      "status": "unverified"
+    },
+    {
+      "end_line": 50,
+      "file": "src/tls13api.rs",
+      "id": "bertie_tls::tls13api::in_psk_mode",
+      "inline_proof_sloc": 0,
+      "line": 40,
+      "sloc": 8,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 68,
+      "file": "src/tls13api.rs",
+      "id": "bertie_tls::tls13api::get_server_info",
+      "inline_proof_sloc": 0,
+      "line": 52,
+      "sloc": 8,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 104,
+      "file": "src/tls13api.rs",
+      "id": "bertie_tls::tls13api::Client::connect",
+      "inline_proof_sloc": 0,
+      "line": 72,
+      "sloc": 18,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 144,
+      "file": "src/tls13api.rs",
+      "id": "bertie_tls::tls13api::Client::read_handshake",
+      "inline_proof_sloc": 0,
+      "line": 108,
+      "sloc": 26,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 173,
+      "file": "src/tls13api.rs",
+      "id": "bertie_tls::tls13api::Client::read",
+      "inline_proof_sloc": 0,
+      "line": 146,
+      "sloc": 15,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 189,
+      "file": "src/tls13api.rs",
+      "id": "bertie_tls::tls13api::Client::write",
+      "inline_proof_sloc": 0,
+      "line": 175,
+      "sloc": 9,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 248,
+      "file": "src/tls13api.rs",
+      "id": "bertie_tls::tls13api::Server::accept",
+      "inline_proof_sloc": 0,
+      "line": 209,
+      "sloc": 25,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 271,
+      "file": "src/tls13api.rs",
+      "id": "bertie_tls::tls13api::Server::read_handshake",
+      "inline_proof_sloc": 0,
+      "line": 250,
+      "sloc": 14,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 287,
+      "file": "src/tls13api.rs",
+      "id": "bertie_tls::tls13api::Server::write",
+      "inline_proof_sloc": 0,
+      "line": 273,
+      "sloc": 9,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 310,
+      "file": "src/tls13api.rs",
+      "id": "bertie_tls::tls13api::Server::read",
+      "inline_proof_sloc": 0,
+      "line": 289,
+      "sloc": 9,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 323,
+      "file": "src/tls13api.rs",
+      "id": "bertie_tls::tls13api::Server::close_notify",
+      "inline_proof_sloc": 0,
+      "line": 312,
+      "sloc": 6,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 40,
+      "file": "src/tls13cert.rs",
+      "id": "bertie_tls::tls13cert::CloneforCertificateKey::clone",
+      "inline_proof_sloc": 0,
+      "line": 38,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 56,
+      "file": "src/tls13cert.rs",
+      "id": "bertie_tls::tls13cert::asn1_error",
+      "inline_proof_sloc": 0,
+      "line": 52,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 79,
+      "file": "src/tls13cert.rs",
+      "id": "bertie_tls::tls13cert::long_length",
+      "inline_proof_sloc": 3,
+      "line": 61,
+      "sloc": 13,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 96,
+      "file": "src/tls13cert.rs",
+      "id": "bertie_tls::tls13cert::length_length",
+      "inline_proof_sloc": 3,
+      "line": 82,
+      "sloc": 11,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 114,
+      "file": "src/tls13cert.rs",
+      "id": "bertie_tls::tls13cert::short_length",
+      "inline_proof_sloc": 3,
+      "line": 101,
+      "sloc": 11,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 129,
+      "file": "src/tls13cert.rs",
+      "id": "bertie_tls::tls13cert::advance",
+      "inline_proof_sloc": 3,
+      "line": 116,
+      "sloc": 7,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 153,
+      "file": "src/tls13cert.rs",
+      "id": "bertie_tls::tls13cert::length",
+      "inline_proof_sloc": 3,
+      "line": 131,
+      "sloc": 15,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 167,
+      "file": "src/tls13cert.rs",
+      "id": "bertie_tls::tls13cert::read_header",
+      "inline_proof_sloc": 3,
+      "line": 155,
+      "sloc": 6,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 177,
+      "file": "src/tls13cert.rs",
+      "id": "bertie_tls::tls13cert::read_sequence_header",
+      "inline_proof_sloc": 3,
+      "line": 169,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 187,
+      "file": "src/tls13cert.rs",
+      "id": "bertie_tls::tls13cert::read_octet_header",
+      "inline_proof_sloc": 3,
+      "line": 179,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 204,
+      "file": "src/tls13cert.rs",
+      "id": "bertie_tls::tls13cert::check_tag",
+      "inline_proof_sloc": 3,
+      "line": 189,
+      "sloc": 11,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 218,
+      "file": "src/tls13cert.rs",
+      "id": "bertie_tls::tls13cert::skip_tagged",
+      "inline_proof_sloc": 3,
+      "line": 206,
+      "sloc": 6,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 228,
+      "file": "src/tls13cert.rs",
+      "id": "bertie_tls::tls13cert::skip_sequence",
+      "inline_proof_sloc": 3,
+      "line": 220,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 249,
+      "file": "src/tls13cert.rs",
+      "id": "bertie_tls::tls13cert::read_version_number",
+      "inline_proof_sloc": 3,
+      "line": 230,
+      "sloc": 11,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 259,
+      "file": "src/tls13cert.rs",
+      "id": "bertie_tls::tls13cert::skip_integer",
+      "inline_proof_sloc": 3,
+      "line": 251,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 268,
+      "file": "src/tls13cert.rs",
+      "id": "bertie_tls::tls13cert::read_slice",
+      "inline_proof_sloc": 3,
+      "line": 261,
+      "sloc": 4,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 277,
+      "file": "src/tls13cert.rs",
+      "id": "bertie_tls::tls13cert::read_integer",
+      "inline_proof_sloc": 0,
+      "line": 270,
+      "sloc": 6,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 283,
+      "file": "src/tls13cert.rs",
+      "id": "bertie_tls::tls13cert::x962_ec_public_key_oid",
+      "inline_proof_sloc": 0,
+      "line": 281,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 286,
+      "file": "src/tls13cert.rs",
+      "id": "bertie_tls::tls13cert::ecdsa_secp256r1_sha256_oid",
+      "inline_proof_sloc": 0,
+      "line": 284,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 289,
+      "file": "src/tls13cert.rs",
+      "id": "bertie_tls::tls13cert::rsa_pkcs1_encryption_oid",
+      "inline_proof_sloc": 0,
+      "line": 287,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 297,
+      "file": "src/tls13cert.rs",
+      "id": "bertie_tls::tls13cert::check_success",
+      "inline_proof_sloc": 0,
+      "line": 291,
+      "sloc": 7,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 314,
+      "file": "src/tls13cert.rs",
+      "id": "bertie_tls::tls13cert::has_oid",
+      "inline_proof_sloc": 3,
+      "line": 299,
+      "sloc": 12,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 336,
+      "file": "src/tls13cert.rs",
+      "id": "bertie_tls::tls13cert::read_algorithm",
+      "inline_proof_sloc": 0,
+      "line": 316,
+      "sloc": 16,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 355,
+      "file": "src/tls13cert.rs",
+      "id": "bertie_tls::tls13cert::read_key_bits",
+      "inline_proof_sloc": 0,
+      "line": 338,
+      "sloc": 14,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 376,
+      "file": "src/tls13cert.rs",
+      "id": "bertie_tls::tls13cert::read_spki",
+      "inline_proof_sloc": 0,
+      "line": 357,
+      "sloc": 12,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 437,
+      "file": "src/tls13cert.rs",
+      "id": "bertie_tls::tls13cert::verification_key_from_cert",
+      "inline_proof_sloc": 0,
+      "line": 378,
+      "sloc": 46,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 457,
+      "file": "src/tls13cert.rs",
+      "id": "bertie_tls::tls13cert::ecdsa_public_key",
+      "inline_proof_sloc": 0,
+      "line": 439,
+      "sloc": 13,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 481,
+      "file": "src/tls13cert.rs",
+      "id": "bertie_tls::tls13cert::rsa_public_key",
+      "inline_proof_sloc": 0,
+      "line": 459,
+      "sloc": 15,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 520,
+      "file": "src/tls13cert.rs",
+      "id": "bertie_tls::tls13cert::rsa_private_key",
+      "inline_proof_sloc": 0,
+      "line": 494,
+      "sloc": 11,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 561,
+      "file": "src/tls13cert.rs",
+      "id": "bertie_tls::tls13cert::cert_public_key",
+      "inline_proof_sloc": 0,
+      "line": 522,
+      "sloc": 35,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 45,
+      "file": "src/tls13crypto.rs",
+      "id": "bertie_tls::tls13crypto::AeadKeyIV::new",
+      "inline_proof_sloc": 0,
+      "line": 42,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 58,
+      "file": "src/tls13crypto.rs",
+      "id": "bertie_tls::tls13crypto::AeadKey::new",
+      "inline_proof_sloc": 0,
+      "line": 55,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 73,
+      "file": "src/tls13crypto.rs",
+      "id": "bertie_tls::tls13crypto::hash",
+      "inline_proof_sloc": 0,
+      "line": 67,
+      "sloc": 4,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 86,
+      "file": "src/tls13crypto.rs",
+      "id": "bertie_tls::tls13crypto::HashAlgorithm::hash_len",
+      "inline_proof_sloc": 1,
+      "line": 77,
+      "sloc": 8,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 93,
+      "file": "src/tls13crypto.rs",
+      "id": "bertie_tls::tls13crypto::HashAlgorithm::hmac_tag_len",
+      "inline_proof_sloc": 1,
+      "line": 88,
+      "sloc": 4,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 102,
+      "file": "src/tls13crypto.rs",
+      "id": "bertie_tls::tls13crypto::hmac_tag",
+      "inline_proof_sloc": 0,
+      "line": 96,
+      "sloc": 4,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 135,
+      "file": "src/tls13crypto.rs",
+      "id": "bertie_tls::tls13crypto::hmac_verify",
+      "inline_proof_sloc": 0,
+      "line": 104,
+      "sloc": 29,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 147,
+      "file": "src/tls13crypto.rs",
+      "id": "bertie_tls::tls13crypto::hkdf_extract",
+      "inline_proof_sloc": 0,
+      "line": 137,
+      "sloc": 8,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 170,
+      "file": "src/tls13crypto.rs",
+      "id": "bertie_tls::tls13crypto::hkdf_expand",
+      "inline_proof_sloc": 6,
+      "line": 149,
+      "sloc": 10,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 181,
+      "file": "src/tls13crypto.rs",
+      "id": "bertie_tls::tls13crypto::AeadAlgorithm::key_len",
+      "inline_proof_sloc": 0,
+      "line": 173,
+      "sloc": 8,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 191,
+      "file": "src/tls13crypto.rs",
+      "id": "bertie_tls::tls13crypto::AeadAlgorithm::iv_len",
+      "inline_proof_sloc": 0,
+      "line": 183,
+      "sloc": 8,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 218,
+      "file": "src/tls13crypto.rs",
+      "id": "bertie_tls::tls13crypto::aead_encrypt",
+      "inline_proof_sloc": 0,
+      "line": 194,
+      "sloc": 21,
+      "status": "unverified"
+    },
+    {
+      "end_line": 246,
+      "file": "src/tls13crypto.rs",
+      "id": "bertie_tls::tls13crypto::aead_decrypt",
+      "inline_proof_sloc": 0,
+      "line": 220,
+      "sloc": 23,
+      "status": "tested"
+    },
+    {
+      "end_line": 278,
+      "file": "src/tls13crypto.rs",
+      "id": "bertie_tls::tls13crypto::sign_rsa",
+      "inline_proof_sloc": 0,
+      "line": 248,
+      "sloc": 26,
+      "status": "unverified"
+    },
+    {
+      "end_line": 326,
+      "file": "src/tls13crypto.rs",
+      "id": "bertie_tls::tls13crypto::sign",
+      "inline_proof_sloc": 0,
+      "line": 280,
+      "sloc": 44,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 429,
+      "file": "src/tls13crypto.rs",
+      "id": "bertie_tls::tls13crypto::verify",
+      "inline_proof_sloc": 0,
+      "line": 328,
+      "sloc": 91,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 440,
+      "file": "src/tls13crypto.rs",
+      "id": "bertie_tls::tls13crypto::supported_rsa_key_size",
+      "inline_proof_sloc": 0,
+      "line": 431,
+      "sloc": 7,
+      "status": "unverified"
+    },
+    {
+      "end_line": 447,
+      "file": "src/tls13crypto.rs",
+      "id": "bertie_tls::tls13crypto::valid_rsa_exponent",
+      "inline_proof_sloc": 0,
+      "line": 442,
+      "sloc": 4,
+      "status": "unverified"
+    },
+    {
+      "end_line": 482,
+      "file": "src/tls13crypto.rs",
+      "id": "bertie_tls::tls13crypto::kem_keygen",
+      "inline_proof_sloc": 0,
+      "line": 449,
+      "sloc": 28,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 493,
+      "file": "src/tls13crypto.rs",
+      "id": "bertie_tls::tls13crypto::encoding_prefix",
+      "inline_proof_sloc": 0,
+      "line": 484,
+      "sloc": 7,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 506,
+      "file": "src/tls13crypto.rs",
+      "id": "bertie_tls::tls13crypto::into_raw",
+      "inline_proof_sloc": 0,
+      "line": 495,
+      "sloc": 10,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 545,
+      "file": "src/tls13crypto.rs",
+      "id": "bertie_tls::tls13crypto::kem_encap",
+      "inline_proof_sloc": 0,
+      "line": 508,
+      "sloc": 32,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 559,
+      "file": "src/tls13crypto.rs",
+      "id": "bertie_tls::tls13crypto::to_shared_secret",
+      "inline_proof_sloc": 0,
+      "line": 547,
+      "sloc": 12,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 584,
+      "file": "src/tls13crypto.rs",
+      "id": "bertie_tls::tls13crypto::kem_decap",
+      "inline_proof_sloc": 0,
+      "line": 561,
+      "sloc": 19,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 605,
+      "file": "src/tls13crypto.rs",
+      "id": "bertie_tls::tls13crypto::Algorithms::new",
+      "inline_proof_sloc": 0,
+      "line": 588,
+      "sloc": 17,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 647,
+      "file": "src/tls13crypto.rs",
+      "id": "bertie_tls::tls13crypto::Algorithms::validate",
+      "inline_proof_sloc": 0,
+      "line": 607,
+      "sloc": 41,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 652,
+      "file": "src/tls13crypto.rs",
+      "id": "bertie_tls::tls13crypto::Algorithms::hash",
+      "inline_proof_sloc": 0,
+      "line": 649,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 657,
+      "file": "src/tls13crypto.rs",
+      "id": "bertie_tls::tls13crypto::Algorithms::aead",
+      "inline_proof_sloc": 0,
+      "line": 654,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 662,
+      "file": "src/tls13crypto.rs",
+      "id": "bertie_tls::tls13crypto::Algorithms::signature",
+      "inline_proof_sloc": 0,
+      "line": 659,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 667,
+      "file": "src/tls13crypto.rs",
+      "id": "bertie_tls::tls13crypto::Algorithms::kem",
+      "inline_proof_sloc": 0,
+      "line": 664,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 672,
+      "file": "src/tls13crypto.rs",
+      "id": "bertie_tls::tls13crypto::Algorithms::psk_mode",
+      "inline_proof_sloc": 0,
+      "line": 669,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 677,
+      "file": "src/tls13crypto.rs",
+      "id": "bertie_tls::tls13crypto::Algorithms::zero_rtt",
+      "inline_proof_sloc": 0,
+      "line": 674,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 697,
+      "file": "src/tls13crypto.rs",
+      "id": "bertie_tls::tls13crypto::Algorithms::ciphersuite",
+      "inline_proof_sloc": 3,
+      "line": 679,
+      "sloc": 14,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 714,
+      "file": "src/tls13crypto.rs",
+      "id": "bertie_tls::tls13crypto::Algorithms::supported_group",
+      "inline_proof_sloc": 3,
+      "line": 699,
+      "sloc": 11,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 727,
+      "file": "src/tls13crypto.rs",
+      "id": "bertie_tls::tls13crypto::Algorithms::signature_algorithm",
+      "inline_proof_sloc": 3,
+      "line": 716,
+      "sloc": 7,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 753,
+      "file": "src/tls13crypto.rs",
+      "id": "bertie_tls::tls13crypto::Algorithms::check",
+      "inline_proof_sloc": 17,
+      "line": 729,
+      "sloc": 7,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 784,
+      "file": "src/tls13crypto.rs",
+      "id": "bertie_tls::tls13crypto::TryFrom<&str>forAlgorithms::try_from",
+      "inline_proof_sloc": 0,
+      "line": 759,
+      "sloc": 25,
+      "status": "unverified"
+    },
+    {
+      "end_line": 795,
+      "file": "src/tls13crypto.rs",
+      "id": "bertie_tls::tls13crypto::DisplayforAlgorithms::fmt",
+      "inline_proof_sloc": 0,
+      "line": 789,
+      "sloc": 7,
+      "status": "unverified"
+    },
+    {
+      "end_line": 980,
+      "file": "src/tls13crypto.rs",
+      "id": "bertie_tls::tls13crypto::aead_encrypt",
+      "inline_proof_sloc": 0,
+      "line": 972,
+      "sloc": 9,
+      "status": "unverified"
+    },
+    {
+      "end_line": 989,
+      "file": "src/tls13crypto.rs",
+      "id": "bertie_tls::tls13crypto::aead_decrypt",
+      "inline_proof_sloc": 0,
+      "line": 981,
+      "sloc": 9,
+      "status": "tested"
+    },
+    {
+      "end_line": 36,
+      "file": "src/tls13crypto/backend.rs",
+      "id": "bertie_tls::tls13crypto::backend::sha2_digest",
+      "inline_proof_sloc": 0,
+      "line": 30,
+      "sloc": 6,
+      "status": "trusted"
+    },
+    {
+      "end_line": 45,
+      "file": "src/tls13crypto/backend.rs",
+      "id": "bertie_tls::tls13crypto::backend::hmac_compute",
+      "inline_proof_sloc": 0,
+      "line": 38,
+      "sloc": 7,
+      "status": "trusted"
+    },
+    {
+      "end_line": 54,
+      "file": "src/tls13crypto/backend.rs",
+      "id": "bertie_tls::tls13crypto::backend::hkdf_extract_prk",
+      "inline_proof_sloc": 0,
+      "line": 47,
+      "sloc": 7,
+      "status": "trusted"
+    },
+    {
+      "end_line": 101,
+      "file": "src/tls13crypto/backend.rs",
+      "id": "bertie_tls::tls13crypto::backend::hkdf_expand_okm",
+      "inline_proof_sloc": 26,
+      "line": 56,
+      "sloc": 11,
+      "status": "trusted"
+    },
+    {
+      "end_line": 117,
+      "file": "src/tls13crypto/backend.rs",
+      "id": "bertie_tls::tls13crypto::backend::chacha20poly1305_seal",
+      "inline_proof_sloc": 0,
+      "line": 103,
+      "sloc": 14,
+      "status": "trusted"
+    },
+    {
+      "end_line": 133,
+      "file": "src/tls13crypto/backend.rs",
+      "id": "bertie_tls::tls13crypto::backend::chacha20poly1305_open",
+      "inline_proof_sloc": 0,
+      "line": 119,
+      "sloc": 14,
+      "status": "trusted"
+    },
+    {
+      "end_line": 151,
+      "file": "src/tls13crypto/backend.rs",
+      "id": "bertie_tls::tls13crypto::backend::ecdsa_p256_sha256_sign",
+      "inline_proof_sloc": 0,
+      "line": 135,
+      "sloc": 16,
+      "status": "trusted"
+    },
+    {
+      "end_line": 167,
+      "file": "src/tls13crypto/backend.rs",
+      "id": "bertie_tls::tls13crypto::backend::ecdsa_p256_sha256_verify",
+      "inline_proof_sloc": 0,
+      "line": 153,
+      "sloc": 14,
+      "status": "trusted"
+    },
+    {
+      "end_line": 175,
+      "file": "src/tls13crypto/backend.rs",
+      "id": "bertie_tls::tls13crypto::backend::ed25519_sign",
+      "inline_proof_sloc": 0,
+      "line": 169,
+      "sloc": 6,
+      "status": "unverified"
+    },
+    {
+      "end_line": 181,
+      "file": "src/tls13crypto/backend.rs",
+      "id": "bertie_tls::tls13crypto::backend::ed25519_verify",
+      "inline_proof_sloc": 0,
+      "line": 177,
+      "sloc": 4,
+      "status": "unverified"
+    },
+    {
+      "end_line": 201,
+      "file": "src/tls13crypto/backend.rs",
+      "id": "bertie_tls::tls13crypto::backend::rsa_pss_sha256_sign",
+      "inline_proof_sloc": 0,
+      "line": 183,
+      "sloc": 15,
+      "status": "unverified"
+    },
+    {
+      "end_line": 219,
+      "file": "src/tls13crypto/backend.rs",
+      "id": "bertie_tls::tls13crypto::backend::rsa_pss_sha256_verify",
+      "inline_proof_sloc": 0,
+      "line": 203,
+      "sloc": 16,
+      "status": "unverified"
+    },
+    {
+      "end_line": 230,
+      "file": "src/tls13crypto/backend.rs",
+      "id": "bertie_tls::tls13crypto::backend::kem_generate",
+      "inline_proof_sloc": 0,
+      "line": 221,
+      "sloc": 9,
+      "status": "trusted"
+    },
+    {
+      "end_line": 243,
+      "file": "src/tls13crypto/backend.rs",
+      "id": "bertie_tls::tls13crypto::backend::kem_encapsulate",
+      "inline_proof_sloc": 0,
+      "line": 232,
+      "sloc": 11,
+      "status": "trusted"
+    },
+    {
+      "end_line": 254,
+      "file": "src/tls13crypto/backend.rs",
+      "id": "bertie_tls::tls13crypto::backend::kem_decapsulate",
+      "inline_proof_sloc": 0,
+      "line": 245,
+      "sloc": 9,
+      "status": "trusted"
+    },
+    {
+      "end_line": 276,
+      "file": "src/tls13crypto/backend.rs",
+      "id": "bertie_tls::tls13crypto::backend::non_hax::sha2_algorithm",
+      "inline_proof_sloc": 0,
+      "line": 265,
+      "sloc": 12,
+      "status": "unverified"
+    },
+    {
+      "end_line": 289,
+      "file": "src/tls13crypto/backend.rs",
+      "id": "bertie_tls::tls13crypto::backend::non_hax::hmac_algorithm",
+      "inline_proof_sloc": 0,
+      "line": 278,
+      "sloc": 12,
+      "status": "unverified"
+    },
+    {
+      "end_line": 302,
+      "file": "src/tls13crypto/backend.rs",
+      "id": "bertie_tls::tls13crypto::backend::non_hax::hkdf_algorithm",
+      "inline_proof_sloc": 0,
+      "line": 291,
+      "sloc": 12,
+      "status": "unverified"
+    },
+    {
+      "end_line": 314,
+      "file": "src/tls13crypto/backend.rs",
+      "id": "bertie_tls::tls13crypto::backend::non_hax::kem_algorithm",
+      "inline_proof_sloc": 0,
+      "line": 304,
+      "sloc": 11,
+      "status": "unverified"
+    },
+    {
+      "end_line": 323,
+      "file": "src/tls13crypto/backend.rs",
+      "id": "bertie_tls::tls13crypto::backend::non_hax::<R:CryptoRng>rand_core::TryRngforKemRng<'_,R>::try_next_u32",
+      "inline_proof_sloc": 0,
+      "line": 321,
+      "sloc": 3,
+      "status": "unverified"
+    },
+    {
+      "end_line": 326,
+      "file": "src/tls13crypto/backend.rs",
+      "id": "bertie_tls::tls13crypto::backend::non_hax::<R:CryptoRng>rand_core::TryRngforKemRng<'_,R>::try_next_u64",
+      "inline_proof_sloc": 0,
+      "line": 324,
+      "sloc": 3,
+      "status": "unverified"
+    },
+    {
+      "end_line": 330,
+      "file": "src/tls13crypto/backend.rs",
+      "id": "bertie_tls::tls13crypto::backend::non_hax::<R:CryptoRng>rand_core::TryRngforKemRng<'_,R>::try_fill_bytes",
+      "inline_proof_sloc": 0,
+      "line": 327,
+      "sloc": 4,
+      "status": "unverified"
+    },
+    {
+      "end_line": 339,
+      "file": "src/tls13crypto/backend.rs",
+      "id": "bertie_tls::tls13crypto::backend::non_hax::key_gen",
+      "inline_proof_sloc": 0,
+      "line": 334,
+      "sloc": 6,
+      "status": "unverified"
+    },
+    {
+      "end_line": 346,
+      "file": "src/tls13crypto/backend.rs",
+      "id": "bertie_tls::tls13crypto::backend::non_hax::encapsulate",
+      "inline_proof_sloc": 0,
+      "line": 341,
+      "sloc": 6,
+      "status": "unverified"
+    },
+    {
+      "end_line": 484,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::build_server_name",
+      "inline_proof_sloc": 382,
+      "line": 62,
+      "sloc": 8,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 502,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::check_server_name",
+      "inline_proof_sloc": 3,
+      "line": 486,
+      "sloc": 10,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 573,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::supported_versions",
+      "inline_proof_sloc": 60,
+      "line": 504,
+      "sloc": 6,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 612,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::check_supported_versions",
+      "inline_proof_sloc": 31,
+      "line": 575,
+      "sloc": 6,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 653,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::server_supported_version",
+      "inline_proof_sloc": 34,
+      "line": 614,
+      "sloc": 5,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 660,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::check_server_supported_version",
+      "inline_proof_sloc": 3,
+      "line": 655,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 701,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::supported_groups",
+      "inline_proof_sloc": 32,
+      "line": 662,
+      "sloc": 7,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 709,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::check_supported_groups",
+      "inline_proof_sloc": 3,
+      "line": 703,
+      "sloc": 4,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 726,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::signature_algorithms",
+      "inline_proof_sloc": 10,
+      "line": 711,
+      "sloc": 6,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 734,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::check_signature_algorithms",
+      "inline_proof_sloc": 3,
+      "line": 728,
+      "sloc": 4,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 742,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::check_psk_key_exchange_modes",
+      "inline_proof_sloc": 3,
+      "line": 736,
+      "sloc": 4,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 810,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::key_shares",
+      "inline_proof_sloc": 55,
+      "line": 744,
+      "sloc": 9,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 857,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::find_key_share",
+      "inline_proof_sloc": 31,
+      "line": 812,
+      "sloc": 14,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 876,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::check_key_share_entries",
+      "inline_proof_sloc": 5,
+      "line": 859,
+      "sloc": 11,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 887,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::check_key_shares",
+      "inline_proof_sloc": 6,
+      "line": 878,
+      "sloc": 4,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 925,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::server_key_shares",
+      "inline_proof_sloc": 30,
+      "line": 889,
+      "sloc": 7,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 939,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::check_server_key_share",
+      "inline_proof_sloc": 3,
+      "line": 927,
+      "sloc": 9,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 958,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::check_psk_shared_key",
+      "inline_proof_sloc": 0,
+      "line": 942,
+      "sloc": 15,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 962,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::server_pre_shared_key",
+      "inline_proof_sloc": 0,
+      "line": 960,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 966,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::check_server_psk_shared_key",
+      "inline_proof_sloc": 0,
+      "line": 964,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 993,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::Extensions::merge",
+      "inline_proof_sloc": 6,
+      "line": 978,
+      "sloc": 8,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 1008,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::merge_opts",
+      "inline_proof_sloc": 3,
+      "line": 996,
+      "sloc": 8,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 1149,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::check_extension",
+      "inline_proof_sloc": 64,
+      "line": 1010,
+      "sloc": 69,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 1189,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::check_server_extension",
+      "inline_proof_sloc": 15,
+      "line": 1151,
+      "sloc": 21,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 1214,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::check_extension_present",
+      "inline_proof_sloc": 13,
+      "line": 1191,
+      "sloc": 10,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 1219,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::illegal_server_extension",
+      "inline_proof_sloc": 1,
+      "line": 1216,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 1352,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::check_extensions_slice",
+      "inline_proof_sloc": 116,
+      "line": 1221,
+      "sloc": 10,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 1371,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::check_extensions",
+      "inline_proof_sloc": 12,
+      "line": 1356,
+      "sloc": 4,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 1415,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::check_server_extensions",
+      "inline_proof_sloc": 34,
+      "line": 1373,
+      "sloc": 9,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 1433,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::TryFrom<u8>forAlertLevel::try_from",
+      "inline_proof_sloc": 0,
+      "line": 1427,
+      "sloc": 7,
+      "status": "trusted"
+    },
+    {
+      "end_line": 1472,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::TryFrom<u8>forAlertDescription::try_from",
+      "inline_proof_sloc": 0,
+      "line": 1441,
+      "sloc": 32,
+      "status": "trusted"
+    },
+    {
+      "end_line": 1490,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::bench_client_hello",
+      "inline_proof_sloc": 0,
+      "line": 1475,
+      "sloc": 16,
+      "status": "unverified"
+    },
+    {
+      "end_line": 1745,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::hello_body",
+      "inline_proof_sloc": 241,
+      "line": 1492,
+      "sloc": 4,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 1762,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::hello_extensions",
+      "inline_proof_sloc": 11,
+      "line": 1747,
+      "sloc": 4,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 1796,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::client_hello_extensions",
+      "inline_proof_sloc": 12,
+      "line": 1764,
+      "sloc": 19,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 1863,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::build_client_hello",
+      "inline_proof_sloc": 23,
+      "line": 1801,
+      "sloc": 31,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 1944,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::client_hello",
+      "inline_proof_sloc": 22,
+      "line": 1865,
+      "sloc": 48,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 2004,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::set_client_hello_binder",
+      "inline_proof_sloc": 3,
+      "line": 1946,
+      "sloc": 56,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 2008,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::invalid_compression_list",
+      "inline_proof_sloc": 0,
+      "line": 2006,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 2151,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::check_client_hello_extensions",
+      "inline_proof_sloc": 54,
+      "line": 2010,
+      "sloc": 79,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 2170,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::bench_parse_client_hello",
+      "inline_proof_sloc": 0,
+      "line": 2153,
+      "sloc": 18,
+      "status": "unverified"
+    },
+    {
+      "end_line": 2371,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::parse_client_hello",
+      "inline_proof_sloc": 115,
+      "line": 2172,
+      "sloc": 78,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 2597,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::build_server_hello",
+      "inline_proof_sloc": 190,
+      "line": 2373,
+      "sloc": 28,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 2638,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::server_hello",
+      "inline_proof_sloc": 14,
+      "line": 2599,
+      "sloc": 18,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 2642,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::unsupported_cipher_alert",
+      "inline_proof_sloc": 0,
+      "line": 2640,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 2646,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::invalid_compression_method_alert",
+      "inline_proof_sloc": 0,
+      "line": 2644,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 2709,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::check_not_hello_retry_request",
+      "inline_proof_sloc": 18,
+      "line": 2684,
+      "sloc": 7,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 2717,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::bench_parse_server_hello",
+      "inline_proof_sloc": 0,
+      "line": 2711,
+      "sloc": 7,
+      "status": "unverified"
+    },
+    {
+      "end_line": 2872,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::parse_server_hello",
+      "inline_proof_sloc": 78,
+      "line": 2719,
+      "sloc": 68,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 2880,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::encrypted_extensions",
+      "inline_proof_sloc": 0,
+      "line": 2874,
+      "sloc": 7,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 2917,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::parse_encrypted_extensions",
+      "inline_proof_sloc": 0,
+      "line": 2882,
+      "sloc": 33,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 2928,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::check_encrypted_extensions",
+      "inline_proof_sloc": 1,
+      "line": 2919,
+      "sloc": 8,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 2949,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::check_encrypted_extension",
+      "inline_proof_sloc": 3,
+      "line": 2930,
+      "sloc": 13,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 2956,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::check_named_group_list",
+      "inline_proof_sloc": 0,
+      "line": 2951,
+      "sloc": 5,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 2990,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::server_certificate",
+      "inline_proof_sloc": 8,
+      "line": 2958,
+      "sloc": 21,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 2995,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::bench_parse_server_certificate",
+      "inline_proof_sloc": 0,
+      "line": 2992,
+      "sloc": 4,
+      "status": "unverified"
+    },
+    {
+      "end_line": 3029,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::parse_server_certificate",
+      "inline_proof_sloc": 0,
+      "line": 2997,
+      "sloc": 30,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 3040,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::check_certificate_entries",
+      "inline_proof_sloc": 1,
+      "line": 3031,
+      "sloc": 8,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 3056,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::check_certificate_entry",
+      "inline_proof_sloc": 3,
+      "line": 3042,
+      "sloc": 10,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 3071,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::check_certificate_entry_extensions",
+      "inline_proof_sloc": 0,
+      "line": 3058,
+      "sloc": 10,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 3110,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::certificate_verify",
+      "inline_proof_sloc": 8,
+      "line": 3073,
+      "sloc": 26,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 3158,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::parse_certificate_verify",
+      "inline_proof_sloc": 0,
+      "line": 3112,
+      "sloc": 44,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 3180,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::finished",
+      "inline_proof_sloc": 8,
+      "line": 3160,
+      "sloc": 10,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 3203,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::parse_finished",
+      "inline_proof_sloc": 0,
+      "line": 3182,
+      "sloc": 19,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 3247,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::ContentType::try_from_u8",
+      "inline_proof_sloc": 0,
+      "line": 3238,
+      "sloc": 9,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 3257,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::handshake_record",
+      "inline_proof_sloc": 3,
+      "line": 3250,
+      "sloc": 5,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 3261,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::protocol_version_alert",
+      "inline_proof_sloc": 0,
+      "line": 3259,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 3265,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::application_data_instead_of_handshake",
+      "inline_proof_sloc": 0,
+      "line": 3263,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 3284,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::check_handshake_record",
+      "inline_proof_sloc": 0,
+      "line": 3267,
+      "sloc": 18,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 3293,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::get_handshake_record",
+      "inline_proof_sloc": 0,
+      "line": 3286,
+      "sloc": 8,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 3309,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::Transcript::new",
+      "inline_proof_sloc": 0,
+      "line": 3304,
+      "sloc": 6,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 3335,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::Transcript::add",
+      "inline_proof_sloc": 0,
+      "line": 3311,
+      "sloc": 24,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 3341,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::Transcript::transcript_hash",
+      "inline_proof_sloc": 0,
+      "line": 3337,
+      "sloc": 4,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 3364,
+      "file": "src/tls13formats.rs",
+      "id": "bertie_tls::tls13formats::Transcript::transcript_hash_without_client_hello",
+      "inline_proof_sloc": 1,
+      "line": 3343,
+      "sloc": 19,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 29,
+      "file": "src/tls13formats/handshake_data.rs",
+      "id": "bertie_tls::tls13formats::handshake_data::get_hs_type",
+      "inline_proof_sloc": 0,
+      "line": 14,
+      "sloc": 16,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 58,
+      "file": "src/tls13formats/handshake_data.rs",
+      "id": "bertie_tls::tls13formats::handshake_data::to_two_inner",
+      "inline_proof_sloc": 0,
+      "line": 34,
+      "sloc": 24,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 101,
+      "file": "src/tls13formats/handshake_data.rs",
+      "id": "bertie_tls::tls13formats::handshake_data::to_four_inner",
+      "inline_proof_sloc": 0,
+      "line": 59,
+      "sloc": 41,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 158,
+      "file": "src/tls13formats/handshake_data.rs",
+      "id": "bertie_tls::tls13formats::handshake_data::from_bytes_inner",
+      "inline_proof_sloc": 45,
+      "line": 103,
+      "sloc": 8,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 164,
+      "file": "src/tls13formats/handshake_data.rs",
+      "id": "bertie_tls::tls13formats::handshake_data::to_bytes_inner",
+      "inline_proof_sloc": 1,
+      "line": 160,
+      "sloc": 4,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 181,
+      "file": "src/tls13formats/handshake_data.rs",
+      "id": "bertie_tls::tls13formats::handshake_data::HandshakeData::from_bytes",
+      "inline_proof_sloc": 7,
+      "line": 168,
+      "sloc": 6,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 188,
+      "file": "src/tls13formats/handshake_data.rs",
+      "id": "bertie_tls::tls13formats::handshake_data::HandshakeData::len",
+      "inline_proof_sloc": 1,
+      "line": 183,
+      "sloc": 4,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 194,
+      "file": "src/tls13formats/handshake_data.rs",
+      "id": "bertie_tls::tls13formats::handshake_data::HandshakeData::to_bytes",
+      "inline_proof_sloc": 1,
+      "line": 190,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 208,
+      "file": "src/tls13formats/handshake_data.rs",
+      "id": "bertie_tls::tls13formats::handshake_data::HandshakeData::concat",
+      "inline_proof_sloc": 0,
+      "line": 196,
+      "sloc": 10,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 239,
+      "file": "src/tls13formats/handshake_data.rs",
+      "id": "bertie_tls::tls13formats::handshake_data::HandshakeData::as_handshake_message",
+      "inline_proof_sloc": 7,
+      "line": 210,
+      "sloc": 15,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 263,
+      "file": "src/tls13formats/handshake_data.rs",
+      "id": "bertie_tls::tls13formats::handshake_data::HandshakeData::next_handshake_message",
+      "inline_proof_sloc": 7,
+      "line": 241,
+      "sloc": 10,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 272,
+      "file": "src/tls13formats/handshake_data.rs",
+      "id": "bertie_tls::tls13formats::handshake_data::HandshakeData::to_two",
+      "inline_proof_sloc": 0,
+      "line": 265,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 283,
+      "file": "src/tls13formats/handshake_data.rs",
+      "id": "bertie_tls::tls13formats::handshake_data::HandshakeData::to_four",
+      "inline_proof_sloc": 0,
+      "line": 274,
+      "sloc": 5,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 309,
+      "file": "src/tls13formats/handshake_data.rs",
+      "id": "bertie_tls::tls13formats::handshake_data::HandshakeData::find_handshake_message",
+      "inline_proof_sloc": 2,
+      "line": 285,
+      "sloc": 20,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 317,
+      "file": "src/tls13formats/handshake_data.rs",
+      "id": "bertie_tls::tls13formats::handshake_data::From<Bytes>forHandshakeData::from",
+      "inline_proof_sloc": 0,
+      "line": 314,
+      "sloc": 4,
+      "status": "tested"
+    },
+    {
+      "end_line": 77,
+      "file": "src/tls13handshake.rs",
+      "id": "bertie_tls::tls13handshake::algs_post_client_hello",
+      "inline_proof_sloc": 0,
+      "line": 74,
+      "sloc": 4,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 81,
+      "file": "src/tls13handshake.rs",
+      "id": "bertie_tls::tls13handshake::algs_post_server_hello",
+      "inline_proof_sloc": 0,
+      "line": 78,
+      "sloc": 4,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 85,
+      "file": "src/tls13handshake.rs",
+      "id": "bertie_tls::tls13handshake::algs_post_client_finished",
+      "inline_proof_sloc": 0,
+      "line": 82,
+      "sloc": 4,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 90,
+      "file": "src/tls13handshake.rs",
+      "id": "bertie_tls::tls13handshake::server_info_post_client_hello",
+      "inline_proof_sloc": 0,
+      "line": 87,
+      "sloc": 4,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 94,
+      "file": "src/tls13handshake.rs",
+      "id": "bertie_tls::tls13handshake::server_info_post_server_hello",
+      "inline_proof_sloc": 0,
+      "line": 91,
+      "sloc": 4,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 98,
+      "file": "src/tls13handshake.rs",
+      "id": "bertie_tls::tls13handshake::server_info_post_client_finished",
+      "inline_proof_sloc": 0,
+      "line": 95,
+      "sloc": 4,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 187,
+      "file": "src/tls13handshake.rs",
+      "id": "bertie_tls::tls13handshake::build_client_hello",
+      "inline_proof_sloc": 0,
+      "line": 141,
+      "sloc": 47,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 240,
+      "file": "src/tls13handshake.rs",
+      "id": "bertie_tls::tls13handshake::compute_psk_binder_zero_rtt",
+      "inline_proof_sloc": 1,
+      "line": 189,
+      "sloc": 48,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 309,
+      "file": "src/tls13handshake.rs",
+      "id": "bertie_tls::tls13handshake::put_server_hello",
+      "inline_proof_sloc": 1,
+      "line": 242,
+      "sloc": 57,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 327,
+      "file": "src/tls13handshake.rs",
+      "id": "bertie_tls::tls13handshake::server_signature_input",
+      "inline_proof_sloc": 0,
+      "line": 313,
+      "sloc": 13,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 381,
+      "file": "src/tls13handshake.rs",
+      "id": "bertie_tls::tls13handshake::put_server_signature",
+      "inline_proof_sloc": 0,
+      "line": 329,
+      "sloc": 53,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 414,
+      "file": "src/tls13handshake.rs",
+      "id": "bertie_tls::tls13handshake::put_psk_skip_server_signature",
+      "inline_proof_sloc": 0,
+      "line": 383,
+      "sloc": 32,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 467,
+      "file": "src/tls13handshake.rs",
+      "id": "bertie_tls::tls13handshake::put_server_finished",
+      "inline_proof_sloc": 0,
+      "line": 416,
+      "sloc": 51,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 505,
+      "file": "src/tls13handshake.rs",
+      "id": "bertie_tls::tls13handshake::get_client_finished",
+      "inline_proof_sloc": 0,
+      "line": 469,
+      "sloc": 37,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 529,
+      "file": "src/tls13handshake.rs",
+      "id": "bertie_tls::tls13handshake::client_init",
+      "inline_proof_sloc": 0,
+      "line": 512,
+      "sloc": 18,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 539,
+      "file": "src/tls13handshake.rs",
+      "id": "bertie_tls::tls13handshake::client_set_params",
+      "inline_proof_sloc": 0,
+      "line": 531,
+      "sloc": 8,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 578,
+      "file": "src/tls13handshake.rs",
+      "id": "bertie_tls::tls13handshake::client_finish",
+      "inline_proof_sloc": 0,
+      "line": 541,
+      "sloc": 38,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 608,
+      "file": "src/tls13handshake.rs",
+      "id": "bertie_tls::tls13handshake::put_client_hello",
+      "inline_proof_sloc": 0,
+      "line": 582,
+      "sloc": 27,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 647,
+      "file": "src/tls13handshake.rs",
+      "id": "bertie_tls::tls13handshake::process_psk_binder_zero_rtt",
+      "inline_proof_sloc": 0,
+      "line": 610,
+      "sloc": 34,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 723,
+      "file": "src/tls13handshake.rs",
+      "id": "bertie_tls::tls13handshake::get_server_hello",
+      "inline_proof_sloc": 1,
+      "line": 652,
+      "sloc": 64,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 738,
+      "file": "src/tls13handshake.rs",
+      "id": "bertie_tls::tls13handshake::get_rsa_signature",
+      "inline_proof_sloc": 0,
+      "line": 725,
+      "sloc": 11,
+      "status": "unverified"
+    },
+    {
+      "end_line": 787,
+      "file": "src/tls13handshake.rs",
+      "id": "bertie_tls::tls13handshake::get_server_signature_no_psk",
+      "inline_proof_sloc": 0,
+      "line": 740,
+      "sloc": 48,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 806,
+      "file": "src/tls13handshake.rs",
+      "id": "bertie_tls::tls13handshake::get_server_signature",
+      "inline_proof_sloc": 0,
+      "line": 789,
+      "sloc": 18,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 835,
+      "file": "src/tls13handshake.rs",
+      "id": "bertie_tls::tls13handshake::get_server_finished",
+      "inline_proof_sloc": 0,
+      "line": 808,
+      "sloc": 28,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 850,
+      "file": "src/tls13handshake.rs",
+      "id": "bertie_tls::tls13handshake::put_client_finished",
+      "inline_proof_sloc": 0,
+      "line": 837,
+      "sloc": 14,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 881,
+      "file": "src/tls13handshake.rs",
+      "id": "bertie_tls::tls13handshake::server_init_no_psk",
+      "inline_proof_sloc": 0,
+      "line": 856,
+      "sloc": 25,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 905,
+      "file": "src/tls13handshake.rs",
+      "id": "bertie_tls::tls13handshake::server_init",
+      "inline_proof_sloc": 0,
+      "line": 883,
+      "sloc": 23,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 913,
+      "file": "src/tls13handshake.rs",
+      "id": "bertie_tls::tls13handshake::server_finish",
+      "inline_proof_sloc": 0,
+      "line": 907,
+      "sloc": 7,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 925,
+      "file": "src/tls13handshake.rs",
+      "id": "bertie_tls::tls13handshake::proverif_extra::f",
+      "inline_proof_sloc": 0,
+      "line": 922,
+      "sloc": 4,
+      "status": "tested"
+    },
+    {
+      "end_line": 111,
+      "file": "src/tls13keyscheduler.rs",
+      "id": "bertie_tls::tls13keyscheduler::hash_empty",
+      "inline_proof_sloc": 77,
+      "line": 17,
+      "sloc": 4,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 122,
+      "file": "src/tls13keyscheduler.rs",
+      "id": "bertie_tls::tls13keyscheduler::derive_binder_key",
+      "inline_proof_sloc": 0,
+      "line": 113,
+      "sloc": 10,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 191,
+      "file": "src/tls13keyscheduler.rs",
+      "id": "bertie_tls::tls13keyscheduler::derive_aead_key_iv",
+      "inline_proof_sloc": 14,
+      "line": 124,
+      "sloc": 51,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 295,
+      "file": "src/tls13keyscheduler.rs",
+      "id": "bertie_tls::tls13keyscheduler::next_keys_c_2",
+      "inline_proof_sloc": 83,
+      "line": 193,
+      "sloc": 18,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 315,
+      "file": "src/tls13keyscheduler.rs",
+      "id": "bertie_tls::tls13keyscheduler::derive_0rtt_keys",
+      "inline_proof_sloc": 0,
+      "line": 297,
+      "sloc": 18,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 359,
+      "file": "src/tls13keyscheduler.rs",
+      "id": "bertie_tls::tls13keyscheduler::derive_finished_key",
+      "inline_proof_sloc": 5,
+      "line": 317,
+      "sloc": 36,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 394,
+      "file": "src/tls13keyscheduler.rs",
+      "id": "bertie_tls::tls13keyscheduler::derive_early_salt",
+      "inline_proof_sloc": 21,
+      "line": 361,
+      "sloc": 11,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 511,
+      "file": "src/tls13keyscheduler.rs",
+      "id": "bertie_tls::tls13keyscheduler::derive_handshake_secrets",
+      "inline_proof_sloc": 91,
+      "line": 396,
+      "sloc": 20,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 645,
+      "file": "src/tls13keyscheduler.rs",
+      "id": "bertie_tls::tls13keyscheduler::derive_hk_handles",
+      "inline_proof_sloc": 101,
+      "line": 513,
+      "sloc": 30,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 671,
+      "file": "src/tls13keyscheduler.rs",
+      "id": "bertie_tls::tls13keyscheduler::derive_hk_ms",
+      "inline_proof_sloc": 6,
+      "line": 647,
+      "sloc": 18,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 748,
+      "file": "src/tls13keyscheduler.rs",
+      "id": "bertie_tls::tls13keyscheduler::derive_app_handles",
+      "inline_proof_sloc": 58,
+      "line": 673,
+      "sloc": 15,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 769,
+      "file": "src/tls13keyscheduler.rs",
+      "id": "bertie_tls::tls13keyscheduler::derive_app_keys",
+      "inline_proof_sloc": 8,
+      "line": 750,
+      "sloc": 11,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 790,
+      "file": "src/tls13keyscheduler.rs",
+      "id": "bertie_tls::tls13keyscheduler::derive_rms",
+      "inline_proof_sloc": 12,
+      "line": 771,
+      "sloc": 8,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 47,
+      "file": "src/tls13keyscheduler/key_schedule.rs",
+      "id": "bertie_tls::tls13keyscheduler::key_schedule::hkdf_expand_label",
+      "inline_proof_sloc": 10,
+      "line": 13,
+      "sloc": 19,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 87,
+      "file": "src/tls13keyscheduler/key_schedule.rs",
+      "id": "bertie_tls::tls13keyscheduler::key_schedule::zero_salt",
+      "inline_proof_sloc": 1,
+      "line": 76,
+      "sloc": 9,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 100,
+      "file": "src/tls13keyscheduler/key_schedule.rs",
+      "id": "bertie_tls::tls13keyscheduler::key_schedule::no_psk",
+      "inline_proof_sloc": 1,
+      "line": 89,
+      "sloc": 10,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 112,
+      "file": "src/tls13keyscheduler/key_schedule.rs",
+      "id": "bertie_tls::tls13keyscheduler::key_schedule::zero_ikm",
+      "inline_proof_sloc": 1,
+      "line": 102,
+      "sloc": 9,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 115,
+      "file": "src/tls13keyscheduler/key_schedule.rs",
+      "id": "bertie_tls::tls13keyscheduler::key_schedule::KeySchedule::labels",
+      "inline_proof_sloc": 0,
+      "line": 115,
+      "sloc": 1,
+      "status": "unverified"
+    },
+    {
+      "end_line": 116,
+      "file": "src/tls13keyscheduler/key_schedule.rs",
+      "id": "bertie_tls::tls13keyscheduler::key_schedule::KeySchedule::prnt_n",
+      "inline_proof_sloc": 0,
+      "line": 116,
+      "sloc": 1,
+      "status": "unverified"
+    },
+    {
+      "end_line": 119,
+      "file": "src/tls13keyscheduler/key_schedule.rs",
+      "id": "bertie_tls::tls13keyscheduler::key_schedule::KeySchedule::get",
+      "inline_proof_sloc": 0,
+      "line": 119,
+      "sloc": 1,
+      "status": "unverified"
+    },
+    {
+      "end_line": 120,
+      "file": "src/tls13keyscheduler/key_schedule.rs",
+      "id": "bertie_tls::tls13keyscheduler::key_schedule::KeySchedule::set",
+      "inline_proof_sloc": 0,
+      "line": 120,
+      "sloc": 1,
+      "status": "tested"
+    },
+    {
+      "end_line": 122,
+      "file": "src/tls13keyscheduler/key_schedule.rs",
+      "id": "bertie_tls::tls13keyscheduler::key_schedule::KeySchedule::hash",
+      "inline_proof_sloc": 0,
+      "line": 122,
+      "sloc": 1,
+      "status": "tested"
+    },
+    {
+      "end_line": 196,
+      "file": "src/tls13keyscheduler/key_schedule.rs",
+      "id": "bertie_tls::tls13keyscheduler::key_schedule::TLSkeyscheduler::new",
+      "inline_proof_sloc": 0,
+      "line": 193,
+      "sloc": 4,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 213,
+      "file": "src/tls13keyscheduler/key_schedule.rs",
+      "id": "bertie_tls::tls13keyscheduler::key_schedule::TLSkeyscheduler::position",
+      "inline_proof_sloc": 8,
+      "line": 198,
+      "sloc": 8,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 229,
+      "file": "src/tls13keyscheduler/key_schedule.rs",
+      "id": "bertie_tls::tls13keyscheduler::key_schedule::TLSkeyscheduler::lookup",
+      "inline_proof_sloc": 7,
+      "line": 215,
+      "sloc": 8,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 245,
+      "file": "src/tls13keyscheduler/key_schedule.rs",
+      "id": "bertie_tls::tls13keyscheduler::key_schedule::TLSkeyscheduler::put",
+      "inline_proof_sloc": 7,
+      "line": 231,
+      "sloc": 8,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 264,
+      "file": "src/tls13keyscheduler/key_schedule.rs",
+      "id": "bertie_tls::tls13keyscheduler::key_schedule::KeySchedule<TLSnames>forTLSkeyscheduler::prnt_n",
+      "inline_proof_sloc": 0,
+      "line": 251,
+      "sloc": 14,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 288,
+      "file": "src/tls13keyscheduler/key_schedule.rs",
+      "id": "bertie_tls::tls13keyscheduler::key_schedule::KeySchedule<TLSnames>forTLSkeyscheduler::labels",
+      "inline_proof_sloc": 0,
+      "line": 266,
+      "sloc": 22,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 292,
+      "file": "src/tls13keyscheduler/key_schedule.rs",
+      "id": "bertie_tls::tls13keyscheduler::key_schedule::KeySchedule<TLSnames>forTLSkeyscheduler::get",
+      "inline_proof_sloc": 0,
+      "line": 290,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 296,
+      "file": "src/tls13keyscheduler/key_schedule.rs",
+      "id": "bertie_tls::tls13keyscheduler::key_schedule::KeySchedule<TLSnames>forTLSkeyscheduler::set",
+      "inline_proof_sloc": 0,
+      "line": 294,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 301,
+      "file": "src/tls13keyscheduler/key_schedule.rs",
+      "id": "bertie_tls::tls13keyscheduler::key_schedule::KeySchedule<TLSnames>forTLSkeyscheduler::hash",
+      "inline_proof_sloc": 0,
+      "line": 299,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 338,
+      "file": "src/tls13keyscheduler/key_schedule.rs",
+      "id": "bertie_tls::tls13keyscheduler::key_schedule::convert_label",
+      "inline_proof_sloc": 1,
+      "line": 306,
+      "sloc": 32,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 358,
+      "file": "src/tls13keyscheduler/key_schedule.rs",
+      "id": "bertie_tls::tls13keyscheduler::key_schedule::label_to_bytes",
+      "inline_proof_sloc": 0,
+      "line": 340,
+      "sloc": 19,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 369,
+      "file": "src/tls13keyscheduler/key_schedule.rs",
+      "id": "bertie_tls::tls13keyscheduler::key_schedule::xtr_alg",
+      "inline_proof_sloc": 0,
+      "line": 367,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 386,
+      "file": "src/tls13keyscheduler/key_schedule.rs",
+      "id": "bertie_tls::tls13keyscheduler::key_schedule::xpd_alg",
+      "inline_proof_sloc": 3,
+      "line": 371,
+      "sloc": 13,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 396,
+      "file": "src/tls13keyscheduler/key_schedule.rs",
+      "id": "bertie_tls::tls13keyscheduler::key_schedule::xtr",
+      "inline_proof_sloc": 0,
+      "line": 388,
+      "sloc": 8,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 411,
+      "file": "src/tls13keyscheduler/key_schedule.rs",
+      "id": "bertie_tls::tls13keyscheduler::key_schedule::xpd",
+      "inline_proof_sloc": 3,
+      "line": 398,
+      "sloc": 10,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 464,
+      "file": "src/tls13keyscheduler/key_schedule.rs",
+      "id": "bertie_tls::tls13keyscheduler::key_schedule::xpd_angle",
+      "inline_proof_sloc": 0,
+      "line": 453,
+      "sloc": 12,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 474,
+      "file": "src/tls13keyscheduler/key_schedule.rs",
+      "id": "bertie_tls::tls13keyscheduler::key_schedule::tagkey_from_handle",
+      "inline_proof_sloc": 1,
+      "line": 466,
+      "sloc": 8,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 487,
+      "file": "src/tls13keyscheduler/key_schedule.rs",
+      "id": "bertie_tls::tls13keyscheduler::key_schedule::set_by_handle",
+      "inline_proof_sloc": 3,
+      "line": 476,
+      "sloc": 9,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 501,
+      "file": "src/tls13keyscheduler/key_schedule.rs",
+      "id": "bertie_tls::tls13keyscheduler::key_schedule::get_by_handle",
+      "inline_proof_sloc": 4,
+      "line": 489,
+      "sloc": 9,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 647,
+      "file": "src/tls13keyscheduler/key_schedule.rs",
+      "id": "bertie_tls::tls13keyscheduler::key_schedule::XPD",
+      "inline_proof_sloc": 72,
+      "line": 503,
+      "sloc": 70,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 655,
+      "file": "src/tls13keyscheduler/key_schedule.rs",
+      "id": "bertie_tls::tls13keyscheduler::key_schedule::xtr_angle",
+      "inline_proof_sloc": 0,
+      "line": 649,
+      "sloc": 7,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 722,
+      "file": "src/tls13keyscheduler/key_schedule.rs",
+      "id": "bertie_tls::tls13keyscheduler::key_schedule::XTR",
+      "inline_proof_sloc": 9,
+      "line": 657,
+      "sloc": 57,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 22,
+      "file": "src/tls13record.rs",
+      "id": "bertie_tls::tls13record::client_cipher_state0",
+      "inline_proof_sloc": 0,
+      "line": 14,
+      "sloc": 8,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 42,
+      "file": "src/tls13record.rs",
+      "id": "bertie_tls::tls13record::server_cipher_state0",
+      "inline_proof_sloc": 0,
+      "line": 31,
+      "sloc": 11,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 66,
+      "file": "src/tls13record.rs",
+      "id": "bertie_tls::tls13record::DuplexCipherStateH::new",
+      "inline_proof_sloc": 0,
+      "line": 53,
+      "sloc": 13,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 81,
+      "file": "src/tls13record.rs",
+      "id": "bertie_tls::tls13record::duplex_cipher_state1",
+      "inline_proof_sloc": 0,
+      "line": 71,
+      "sloc": 10,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 97,
+      "file": "src/tls13record.rs",
+      "id": "bertie_tls::tls13record::derive_iv_ctr",
+      "inline_proof_sloc": 3,
+      "line": 83,
+      "sloc": 11,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 125,
+      "file": "src/tls13record.rs",
+      "id": "bertie_tls::tls13record::encrypt_record_payload",
+      "inline_proof_sloc": 0,
+      "line": 99,
+      "sloc": 24,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 136,
+      "file": "src/tls13record.rs",
+      "id": "bertie_tls::tls13record::padlen",
+      "inline_proof_sloc": 3,
+      "line": 127,
+      "sloc": 7,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 164,
+      "file": "src/tls13record.rs",
+      "id": "bertie_tls::tls13record::decrypt_record_payload",
+      "inline_proof_sloc": 0,
+      "line": 138,
+      "sloc": 24,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 186,
+      "file": "src/tls13record.rs",
+      "id": "bertie_tls::tls13record::encrypt_zerortt",
+      "inline_proof_sloc": 0,
+      "line": 168,
+      "sloc": 17,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 206,
+      "file": "src/tls13record.rs",
+      "id": "bertie_tls::tls13record::decrypt_zerortt",
+      "inline_proof_sloc": 0,
+      "line": 188,
+      "sloc": 17,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 243,
+      "file": "src/tls13record.rs",
+      "id": "bertie_tls::tls13record::encrypt_handshake",
+      "inline_proof_sloc": 0,
+      "line": 208,
+      "sloc": 30,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 292,
+      "file": "src/tls13record.rs",
+      "id": "bertie_tls::tls13record::decrypt_handshake",
+      "inline_proof_sloc": 0,
+      "line": 245,
+      "sloc": 47,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 309,
+      "file": "src/tls13record.rs",
+      "id": "bertie_tls::tls13record::encrypt_data",
+      "inline_proof_sloc": 0,
+      "line": 294,
+      "sloc": 16,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 323,
+      "file": "src/tls13record.rs",
+      "id": "bertie_tls::tls13record::encrypt_close_notify",
+      "inline_proof_sloc": 0,
+      "line": 311,
+      "sloc": 8,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 333,
+      "file": "src/tls13record.rs",
+      "id": "bertie_tls::tls13record::decrypt_data_or_hs",
+      "inline_proof_sloc": 0,
+      "line": 325,
+      "sloc": 9,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 346,
+      "file": "src/tls13record.rs",
+      "id": "bertie_tls::tls13record::decrypt_data",
+      "inline_proof_sloc": 0,
+      "line": 334,
+      "sloc": 13,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 22,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::parse_failed",
+      "inline_proof_sloc": 0,
+      "line": 18,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 58,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::error_string",
+      "inline_proof_sloc": 0,
+      "line": 55,
+      "sloc": 4,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 64,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::tlserr",
+      "inline_proof_sloc": 1,
+      "line": 60,
+      "sloc": 4,
+      "status": "unverified"
+    },
+    {
+      "end_line": 80,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::core::ops::BitXorforU8::bitxor",
+      "inline_proof_sloc": 0,
+      "line": 78,
+      "sloc": 3,
+      "status": "unverified"
+    },
+    {
+      "end_line": 86,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::From<u8>forU8::from",
+      "inline_proof_sloc": 0,
+      "line": 84,
+      "sloc": 3,
+      "status": "tested"
+    },
+    {
+      "end_line": 93,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::U8::declassify",
+      "inline_proof_sloc": 0,
+      "line": 91,
+      "sloc": 3,
+      "status": "tested"
+    },
+    {
+      "end_line": 100,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::Declassify::declassify",
+      "inline_proof_sloc": 0,
+      "line": 99,
+      "sloc": 2,
+      "status": "tested"
+    },
+    {
+      "end_line": 107,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::Declassify<u8>foru8::declassify",
+      "inline_proof_sloc": 0,
+      "line": 105,
+      "sloc": 3,
+      "status": "tested"
+    },
+    {
+      "end_line": 118,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::U8",
+      "inline_proof_sloc": 1,
+      "line": 113,
+      "sloc": 5,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 124,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::From<&u8>forU8::from",
+      "inline_proof_sloc": 0,
+      "line": 122,
+      "sloc": 3,
+      "status": "tested"
+    },
+    {
+      "end_line": 139,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::U16",
+      "inline_proof_sloc": 1,
+      "line": 134,
+      "sloc": 5,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 145,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::From<u16>forU16::from",
+      "inline_proof_sloc": 0,
+      "line": 143,
+      "sloc": 3,
+      "status": "tested"
+    },
+    {
+      "end_line": 156,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::From<u32>forU32::from",
+      "inline_proof_sloc": 0,
+      "line": 154,
+      "sloc": 3,
+      "status": "tested"
+    },
+    {
+      "end_line": 164,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::core::ops::AddforU32::add",
+      "inline_proof_sloc": 0,
+      "line": 162,
+      "sloc": 3,
+      "status": "tested"
+    },
+    {
+      "end_line": 174,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::U32",
+      "inline_proof_sloc": 0,
+      "line": 170,
+      "sloc": 5,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 181,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::Declassify<u32>forU32::declassify",
+      "inline_proof_sloc": 0,
+      "line": 178,
+      "sloc": 4,
+      "status": "tested"
+    },
+    {
+      "end_line": 188,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::From<Vec<u8>>forBytes::from",
+      "inline_proof_sloc": 0,
+      "line": 186,
+      "sloc": 3,
+      "status": "tested"
+    },
+    {
+      "end_line": 195,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::From<Vec<U8>>forBytes::from",
+      "inline_proof_sloc": 0,
+      "line": 193,
+      "sloc": 3,
+      "status": "tested"
+    },
+    {
+      "end_line": 204,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::From<Vec<u8>>forBytes::from",
+      "inline_proof_sloc": 1,
+      "line": 201,
+      "sloc": 3,
+      "status": "tested"
+    },
+    {
+      "end_line": 219,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::concat_inner",
+      "inline_proof_sloc": 4,
+      "line": 207,
+      "sloc": 9,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 233,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::eq_inner",
+      "inline_proof_sloc": 0,
+      "line": 221,
+      "sloc": 13,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 255,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::Bytes::prefix",
+      "inline_proof_sloc": 6,
+      "line": 237,
+      "sloc": 10,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 274,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::Bytes::declassify",
+      "inline_proof_sloc": 8,
+      "line": 257,
+      "sloc": 8,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 280,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::Bytes::into_raw",
+      "inline_proof_sloc": 0,
+      "line": 276,
+      "sloc": 4,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 292,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::Bytes::from_raw",
+      "inline_proof_sloc": 5,
+      "line": 282,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 299,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::Bytes::as_raw",
+      "inline_proof_sloc": 1,
+      "line": 294,
+      "sloc": 4,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 311,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::Bytes::declassify_array",
+      "inline_proof_sloc": 0,
+      "line": 303,
+      "sloc": 9,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 323,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::From<&[u8]>forBytes::from",
+      "inline_proof_sloc": 5,
+      "line": 316,
+      "sloc": 3,
+      "status": "tested"
+    },
+    {
+      "end_line": 330,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::From<&[U8]>forBytes::from",
+      "inline_proof_sloc": 0,
+      "line": 328,
+      "sloc": 3,
+      "status": "tested"
+    },
+    {
+      "end_line": 338,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::<constC:usize>From<[u8 ; C]>forBytes::from",
+      "inline_proof_sloc": 1,
+      "line": 335,
+      "sloc": 3,
+      "status": "tested"
+    },
+    {
+      "end_line": 346,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::<constC:usize>From<&[u8 ; C]>forBytes::from",
+      "inline_proof_sloc": 1,
+      "line": 343,
+      "sloc": 3,
+      "status": "tested"
+    },
+    {
+      "end_line": 353,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::U32::declassify",
+      "inline_proof_sloc": 0,
+      "line": 351,
+      "sloc": 3,
+      "status": "tested"
+    },
+    {
+      "end_line": 370,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::u16_as_be_bytes",
+      "inline_proof_sloc": 4,
+      "line": 355,
+      "sloc": 12,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 384,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::u32_from_be_bytes",
+      "inline_proof_sloc": 0,
+      "line": 372,
+      "sloc": 12,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 391,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::bytes",
+      "inline_proof_sloc": 3,
+      "line": 386,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 398,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::bytes1",
+      "inline_proof_sloc": 3,
+      "line": 393,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 406,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::bytes2",
+      "inline_proof_sloc": 4,
+      "line": 400,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 414,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::core::ops::Index<usize>forBytes::index",
+      "inline_proof_sloc": 0,
+      "line": 411,
+      "sloc": 4,
+      "status": "trusted"
+    },
+    {
+      "end_line": 431,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::_update_at_usize_bytes_test",
+      "inline_proof_sloc": 9,
+      "line": 417,
+      "sloc": 5,
+      "status": "unverified"
+    },
+    {
+      "end_line": 442,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::non_hax::random_bytes",
+      "inline_proof_sloc": 0,
+      "line": 437,
+      "sloc": 6,
+      "status": "tested"
+    },
+    {
+      "end_line": 463,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::non_hax::Bytes::from_hex",
+      "inline_proof_sloc": 0,
+      "line": 445,
+      "sloc": 18,
+      "status": "tested"
+    },
+    {
+      "end_line": 469,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::non_hax::core::ops::IndexMut<usize>forBytes::index_mut",
+      "inline_proof_sloc": 0,
+      "line": 467,
+      "sloc": 3,
+      "status": "unverified"
+    },
+    {
+      "end_line": 475,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::non_hax::core::ops::IndexMut<core::ops::Range<usize>>forBytes::index_mut",
+      "inline_proof_sloc": 0,
+      "line": 473,
+      "sloc": 3,
+      "status": "unverified"
+    },
+    {
+      "end_line": 486,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::core::ops::Index<Range<usize>>forBytes::index",
+      "inline_proof_sloc": 1,
+      "line": 482,
+      "sloc": 4,
+      "status": "unverified"
+    },
+    {
+      "end_line": 500,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::check_eq_inner",
+      "inline_proof_sloc": 1,
+      "line": 489,
+      "sloc": 11,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 509,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::Bytes::new",
+      "inline_proof_sloc": 1,
+      "line": 504,
+      "sloc": 4,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 516,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::Bytes::new_alloc",
+      "inline_proof_sloc": 2,
+      "line": 511,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 523,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::Bytes::zeroes",
+      "inline_proof_sloc": 1,
+      "line": 518,
+      "sloc": 4,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 529,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::Bytes::len",
+      "inline_proof_sloc": 1,
+      "line": 525,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 538,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::Bytes::push",
+      "inline_proof_sloc": 4,
+      "line": 531,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 547,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::Bytes::extend_from_slice",
+      "inline_proof_sloc": 4,
+      "line": 540,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 556,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::Bytes::append",
+      "inline_proof_sloc": 4,
+      "line": 549,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 564,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::Bytes::from_slice",
+      "inline_proof_sloc": 3,
+      "line": 558,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 572,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::Bytes::raw_slice",
+      "inline_proof_sloc": 3,
+      "line": 566,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 580,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::Bytes::slice_range",
+      "inline_proof_sloc": 3,
+      "line": 574,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 587,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::Bytes::slice",
+      "inline_proof_sloc": 2,
+      "line": 582,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 596,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::Bytes::concat",
+      "inline_proof_sloc": 4,
+      "line": 589,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 603,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::Bytes::concat_array",
+      "inline_proof_sloc": 1,
+      "line": 598,
+      "sloc": 4,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 621,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::Bytes::update_slice",
+      "inline_proof_sloc": 2,
+      "line": 605,
+      "sloc": 13,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 670,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::check",
+      "inline_proof_sloc": 4,
+      "line": 659,
+      "sloc": 7,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 678,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::u8_value",
+      "inline_proof_sloc": 1,
+      "line": 672,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 683,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::eq1",
+      "inline_proof_sloc": 0,
+      "line": 680,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 697,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::check_eq1",
+      "inline_proof_sloc": 3,
+      "line": 685,
+      "sloc": 8,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 751,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::eq_slice",
+      "inline_proof_sloc": 13,
+      "line": 724,
+      "sloc": 13,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 758,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::eq",
+      "inline_proof_sloc": 0,
+      "line": 754,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 771,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::check_eq_slice",
+      "inline_proof_sloc": 1,
+      "line": 760,
+      "sloc": 9,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 796,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::check_eq_with_slice",
+      "inline_proof_sloc": 4,
+      "line": 773,
+      "sloc": 18,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 806,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::check_eq",
+      "inline_proof_sloc": 3,
+      "line": 798,
+      "sloc": 4,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 820,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::check_eq_option",
+      "inline_proof_sloc": 3,
+      "line": 808,
+      "sloc": 8,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 855,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::check_mem",
+      "inline_proof_sloc": 12,
+      "line": 823,
+      "sloc": 18,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 892,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::encode_length_u8",
+      "inline_proof_sloc": 19,
+      "line": 857,
+      "sloc": 12,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 922,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::encode_length_u16",
+      "inline_proof_sloc": 11,
+      "line": 894,
+      "sloc": 13,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 955,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::encode_length_u24",
+      "inline_proof_sloc": 12,
+      "line": 924,
+      "sloc": 13,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 979,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::length_u8_encoded",
+      "inline_proof_sloc": 5,
+      "line": 957,
+      "sloc": 12,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 1006,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::length_u16_encoded_slice",
+      "inline_proof_sloc": 5,
+      "line": 981,
+      "sloc": 15,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 1022,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::length_u16_encoded",
+      "inline_proof_sloc": 5,
+      "line": 1008,
+      "sloc": 4,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 1050,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::length_u24_encoded",
+      "inline_proof_sloc": 5,
+      "line": 1024,
+      "sloc": 16,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 1062,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::check_length_encoding_u8_slice",
+      "inline_proof_sloc": 4,
+      "line": 1052,
+      "sloc": 7,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 1074,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::check_length_encoding_u8",
+      "inline_proof_sloc": 3,
+      "line": 1064,
+      "sloc": 4,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 1087,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::check_length_encoding_u16_slice",
+      "inline_proof_sloc": 4,
+      "line": 1076,
+      "sloc": 8,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 1101,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::check_length_encoding_u16",
+      "inline_proof_sloc": 5,
+      "line": 1089,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 1118,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::check_length_encoding_u24",
+      "inline_proof_sloc": 4,
+      "line": 1103,
+      "sloc": 7,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 1126,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::AppData::new",
+      "inline_proof_sloc": 0,
+      "line": 1123,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 1131,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::AppData::into_raw",
+      "inline_proof_sloc": 0,
+      "line": 1128,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 1136,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::AppData::as_raw",
+      "inline_proof_sloc": 0,
+      "line": 1133,
+      "sloc": 3,
+      "status": "proven-extracted"
+    },
+    {
+      "end_line": 1142,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::From<&[u8]>forAppData::from",
+      "inline_proof_sloc": 0,
+      "line": 1140,
+      "sloc": 3,
+      "status": "tested"
+    },
+    {
+      "end_line": 1148,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::<constN:usize>From<&[u8 ; N]>forAppData::from",
+      "inline_proof_sloc": 0,
+      "line": 1146,
+      "sloc": 3,
+      "status": "tested"
+    },
+    {
+      "end_line": 1154,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::From<Vec<u8>>forAppData::from",
+      "inline_proof_sloc": 0,
+      "line": 1152,
+      "sloc": 3,
+      "status": "tested"
+    },
+    {
+      "end_line": 1160,
+      "file": "src/tls13utils.rs",
+      "id": "bertie_tls::tls13utils::From<Bytes>forAppData::from",
+      "inline_proof_sloc": 0,
+      "line": 1158,
+      "sloc": 3,
+      "status": "proven-extracted"
+    }
+  ],
+  "proof_depth": {
+    "functional": 894,
+    "functional_own_code_only": 165,
+    "safety_only": 3226
+  },
+  "proof_ratio": 0.7505250875145858,
+  "proof_sloc": 3216,
+  "proven": 4285,
+  "schema": 2,
+  "scope": "first-party security runtime",
+  "statuses": {
+    "hazard": 0,
+    "proven": 0,
+    "proven-bounded": 0,
+    "proven-extracted": 4285,
+    "proven-upstream": 0,
+    "tested": 251,
+    "trusted": 161,
+    "unverified": 551
+  },
+  "tested": 251,
+  "total": 5248,
+  "unverified": 712
+}
