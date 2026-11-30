@@ -12,13 +12,14 @@
 use std::{vec, vec::Vec};
 
 use crate::der;
+use crate::test_auth_rejects::offered_ee_list;
 use crate::tls13crypto::{AeadAlgorithm, Algorithms, HashAlgorithm, KemScheme, SignatureScheme};
 use crate::tls13formats::{
     certificate_verify, encrypted_extensions, finished, handshake_data::HandshakeData,
     parse_certificate_verify, parse_encrypted_extensions, parse_finished, parse_server_certificate,
     rfc8446_spec as spec, server_certificate,
 };
-use crate::tls13utils::{Bytes, TLSError, UNSUPPORTED_ALGORITHM};
+use crate::tls13utils::{Bytes, TLSError, UNSUPPORTED, UNSUPPORTED_ALGORITHM};
 
 const fn algorithms(signature: SignatureScheme) -> Algorithms {
     Algorithms {
@@ -284,6 +285,10 @@ fn builders_reproduce_rfc8448_messages() {
     );
 }
 
+/// The spec accepts the RFC 8448 EE. Bertie rejects it (stricter, #111): it
+/// carries record_size_limit (28), which bertie's ClientHello never offers
+/// (RFC 8446 §4.2). The fields are checked on the same EE without 28, which
+/// both accept.
 #[test]
 fn rfc8448_encrypted_extensions() {
     let wire = hex(RFC8448_ENCRYPTED_EXTENSIONS);
@@ -293,6 +298,21 @@ fn rfc8448_encrypted_extensions() {
         vec![
             (10, hex("0012001d00170018001901000101010201030104")),
             (28, hex("4001")),
+            (0, vec![]),
+        ]
+    );
+    assert!(!spec::encrypted_extensions_must_reject(&m));
+    assert!(spec::encrypted_extensions_well_formed(&m));
+    assert_eq!(bertie_ee(&wire), Err(UNSUPPORTED));
+
+    let offered = offered_ee_list();
+    let wire = ee(&offered);
+    let m = spec::read_encrypted_extensions(&wire).expect("spec reads the 28-free EE");
+    assert_eq!(m.extensions, offered);
+    assert_eq!(
+        spec::entries(&m.extensions),
+        vec![
+            (10, hex("0012001d00170018001901000101010201030104")),
             (0, vec![]),
         ]
     );
@@ -741,7 +761,15 @@ fn sender_only_rules_are_not_receiver_checks() {
     assert_eq!(bertie_certificate(&wire), Ok(rfc_cert()));
 
     // RFC 8446:2083–2084: one extension per type, in EE and in an entry.
+    // Bertie rejects the duplicated 28 and status_request (5) as unoffered
+    // (#111, stricter); it does not check duplicates, so it accepts a second
+    // empty server_name.
     let wire = ee(&concat(&[&rfc_ee_list(), &extensions(&[(28, "4001")])]));
+    let m = spec::read_encrypted_extensions(&wire).expect("reads");
+    assert!(!spec::encrypted_extensions_must_reject(&m));
+    assert!(!spec::encrypted_extensions_well_formed(&m));
+    assert_eq!(bertie_ee(&wire), Err(UNSUPPORTED));
+    let wire = ee(&concat(&[&offered_ee_list(), &extensions(&[(0, "")])]));
     let m = spec::read_encrypted_extensions(&wire).expect("reads");
     assert!(!spec::encrypted_extensions_must_reject(&m));
     assert!(!spec::encrypted_extensions_well_formed(&m));
@@ -749,7 +777,7 @@ fn sender_only_rules_are_not_receiver_checks() {
     let wire = certificate(&[], &entry(&rfc_cert(), &extensions(&[(5, ""), (5, "")])));
     let m = spec::read_certificate(&wire).expect("reads");
     assert!(!spec::certificate_must_reject(&m) && !spec::certificate_well_formed(&m));
-    assert_eq!(bertie_certificate(&wire), Ok(rfc_cert()));
+    assert_eq!(bertie_certificate(&wire), Err(UNSUPPORTED));
 
     // RFC 8446:3913–3916: no RSASSA-PKCS1-v1_5 or SHA-1 CertificateVerify.
     // Bertie accepts only its own scheme, so it rejects these (stricter).
@@ -780,7 +808,9 @@ fn bertie_is_stricter_on_state_dependent_checks() {
     assert!(bertie_cv(&ED25519, &wire).is_err());
 }
 
-/// On every accepted variant, bertie returns the field the spec reads.
+/// On every variant bertie accepts, it returns the field the spec reads. The
+/// spec also accepts the variants bertie rejects as unoffered extensions
+/// (#111, stricter).
 #[test]
 fn accepted_variants_return_spec_fields() {
     let cert = rfc_cert();
@@ -788,8 +818,6 @@ fn accepted_variants_return_spec_fields() {
     let certificates = [
         // A chain of two entries: bertie returns the first.
         certificate(&[], &concat(&[&entry(&cert, &[]), &entry(&second, &[])])),
-        // status_request and SCT envelopes on the first entry.
-        certificate(&[], &entry(&cert, &extensions(&[(5, "0102"), (18, "")]))),
         // A one-byte certificate.
         certificate(&[], &entry(&hex("30"), &[])),
     ];
@@ -801,15 +829,19 @@ fn accepted_variants_return_spec_fields() {
             .to_vec();
         assert_eq!(bertie_certificate(&wire), Ok(first));
     }
+    // status_request and SCT envelopes on the first entry: bertie offers
+    // neither, so it rejects any entry extension.
+    let wire = certificate(&[], &entry(&cert, &extensions(&[(5, "0102"), (18, "")])));
+    let m = spec::read_certificate(&wire).expect("reads");
+    assert!(!spec::certificate_must_reject(&m));
+    assert_eq!(bertie_certificate(&wire), Err(UNSUPPORTED));
 
-    let ees = [
-        ee(&[]),
-        ee(&extensions(&[(0xfe0d, "0102"), (16, "0003026832")])),
-    ];
-    for wire in ees {
-        assert!(!ee_spec_rejects(&wire));
-        assert_eq!(bertie_ee(&wire), Ok(()));
-    }
+    assert!(!ee_spec_rejects(&ee(&[])));
+    assert_eq!(bertie_ee(&ee(&[])), Ok(()));
+    // Unknown (0xfe0d) and ALPN (16) extensions: unoffered, so bertie rejects.
+    let wire = ee(&extensions(&[(0xfe0d, "0102"), (16, "0003026832")]));
+    assert!(!ee_spec_rejects(&wire));
+    assert_eq!(bertie_ee(&wire), Err(UNSUPPORTED));
 
     for signature in [vec![], vec![7; 300]] {
         let wire = cv(0x0804, &signature);

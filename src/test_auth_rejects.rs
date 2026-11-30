@@ -111,7 +111,7 @@ fn rfc_ee_list() -> Vec<u8> {
 /// The RFC 8448 §3 list without record_size_limit (28), which bertie does not
 /// offer. The forbidden-extension cases add to this list, so that each fails
 /// only because of the extension it adds.
-fn offered_ee_list() -> Vec<u8> {
+pub(crate) fn offered_ee_list() -> Vec<u8> {
     extensions(&[(10, RFC8448_GROUPS), (0, "")])
 }
 
