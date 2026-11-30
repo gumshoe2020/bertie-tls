@@ -9,10 +9,13 @@ mod test_rfc8448_vectors;
 
 use crate::{
     tls13crypto::{hash, AeadAlgorithm, AeadKey, AeadKeyIV, Digest, HashAlgorithm, MacKey},
-    tls13formats::*,
     tls13utils::*,
 };
 use key_schedule::{TLSnames::*, *};
+
+pub const LABEL_IV: [u8; 2] = [105, 118];
+pub const LABEL_KEY: [u8; 3] = [107, 101, 121];
+pub const LABEL_FINISHED: [u8; 8] = [102, 105, 110, 105, 115, 104, 101, 100];
 
 /// Get the hash of an empty byte slice.
 #[cfg_attr(feature = "hax-pv", hax_lib::pv_constructor)]

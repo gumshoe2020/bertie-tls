@@ -3,12 +3,13 @@ pub use super::key_names::TLSnames;
 
 use crate::{
     tls13crypto::{hkdf_expand, hkdf_extract, hmac_tag, Digest, HashAlgorithm, Key},
-    tls13formats::*,
     tls13utils::*,
 };
 use std::vec::Vec;
 
 /* TLS 1.3 Key Schedule: See RFC 8446 Section 7 */
+
+pub const LABEL_TLS13: [u8; 6] = [116, 108, 115, 049, 051, 032];
 
 /// HKDF expand with a `label`.
 ///
