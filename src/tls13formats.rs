@@ -2910,7 +2910,49 @@ pub(crate) fn parse_encrypted_extensions(
         1,
     )?;
     let extensions = encrypted_extension_bytes.raw_slice(1..encrypted_extension_bytes.len());
-    check_length_encoding_u24(extensions)
+    check_length_encoding_u24(extensions)?;
+    let list = &extensions[3..extensions.len()];
+    check_length_encoding_u16_slice(list)?;
+    check_encrypted_extensions(&list[2..list.len()])
+}
+
+/// Check every extension in the EncryptedExtensions list `b` (RFC 8446 §4.3.1).
+#[hax_lib::decreases(b.len().to_int())]
+fn check_encrypted_extensions(b: &[U8]) -> Result<(), TLSError> {
+    if b.is_empty() {
+        Ok(())
+    } else {
+        let len = check_encrypted_extension(b)?;
+        check_encrypted_extensions(&b[len..b.len()])
+    }
+}
+
+/// Check the extension at the start of `b` and return its length. Of the
+/// extensions bertie's ClientHello offers, RFC 8446 §4.2 allows only
+/// server_name (empty, RFC 6066 §3) and supported_groups in EncryptedExtensions.
+/// Every other type is forbidden there or was not offered.
+#[hax_lib::ensures(|result| match result {
+    Result::Ok(len) => len >= 4 && len <= b.len(),
+    _ => true })]
+fn check_encrypted_extension(b: &[U8]) -> Result<usize, TLSError> {
+    if b.len() < 4 {
+        Err(parse_failed())
+    } else {
+        let len = length_u16_encoded(&b[2..b.len()])?;
+        match (u8_value(b[0]) as u8, u8_value(b[1]) as u8) {
+            (0, 0) => check(len == 0)?,
+            (0, 0x0a) => check_named_group_list(&b[4..4 + len])?,
+            _ => illegal_server_extension()?,
+        }
+        Ok(4 + len)
+    }
+}
+
+/// Check that `b` is a NamedGroupList: `NamedGroup named_group_list<2..2^16-1>`.
+#[allow(clippy::manual_is_multiple_of)]
+fn check_named_group_list(b: &[U8]) -> Result<(), TLSError> {
+    check_length_encoding_u16_slice(b)?;
+    check(b.len() > 2 && b.len() % 2 == 0)
 }
 
 #[hax_lib::proverif::replace("")]
