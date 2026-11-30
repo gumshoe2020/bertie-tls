@@ -1029,3 +1029,15 @@ fn deviation_sender_alert_not_one_message() {
         }
     }
 }
+
+/// RFC 8446:4402–4403: bertie's own TLSPlaintext.length must not exceed 2^14.
+#[test]
+fn deviation_sender_handshake_record_over_the_limit() {
+    let fragment = vec![0x5au8; spec::MAX_PLAINTEXT + 1];
+    let (out, well_formed) = bertie_handshake_record(&fragment);
+    assert!(
+        out.is_none() || well_formed,
+        "bertie writes a {}-byte fragment",
+        fragment.len()
+    );
+}
