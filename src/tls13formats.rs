@@ -3676,9 +3676,22 @@ impl ContentType {
                             Result::Ok(d) => (p.0.len() < 65536 && d.len() == 5 + p.0.len()),
                             _ => true})]
 pub(crate) fn handshake_record(p: HandshakeData) -> Result<Bytes, TLSError> {
+    // RFC 8446:4350–4351. bertie does not fragment handshake messages, so a
+    // message over the record limit is an error.
+    check(p.0.len() > 0)?;
+    check_plaintext_length(p.0.len())?;
     let ty = bytes1(ContentType::Handshake as u8);
     let ver = bytes2(3, 3);
     Ok(ty.concat(ver).concat(encode_length_u16(p.0)?))
+}
+
+/// RFC 8446:4402–4405: TLSPlaintext.length must not exceed 2^14.
+fn check_plaintext_length(len: usize) -> Result<(), TLSError> {
+    if len <= 16384 {
+        Ok(())
+    } else {
+        Err(PAYLOAD_TOO_LONG)
+    }
 }
 
 fn protocol_version_alert() -> Result<(), TLSError> {
@@ -3704,6 +3717,7 @@ pub(crate) fn check_handshake_record(p: &Bytes) -> Result<(HandshakeData, usize)
             Err(_) => protocol_version_alert()?,
         };
         let len = length_u16_encoded(&p[3..p.len()])?;
+        check_plaintext_length(len)?;
         Ok((HandshakeData(p.slice_range(5..5 + len)), 5 + len))
     }
 }

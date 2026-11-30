@@ -80,6 +80,45 @@ pub(crate) fn duplex_cipher_state1(
     DuplexCipherState1(ae, kiv1, c1, kiv2, c2, k)
 }
 
+// RFC 8446 record limits: TLSPlaintext.length (4402–4405), TLSInnerPlaintext
+// (4671–4673) and TLSCiphertext.length (4504–4507).
+const MAX_PLAINTEXT: usize = 16384;
+const MAX_INNER_PLAINTEXT: usize = MAX_PLAINTEXT + 1;
+const MAX_CIPHERTEXT: usize = MAX_PLAINTEXT + 256;
+
+/// [`check`] with the length error.
+#[hax_lib::ensures(|result| match result {
+                             Result::Ok(()) => b == true,
+                              _ => true
+                    })]
+fn check_record_length(b: bool) -> Result<(), TLSError> {
+    if b {
+        Ok(())
+    } else {
+        Err(PAYLOAD_TOO_LONG)
+    }
+}
+
+/// The record layer protects only handshake, alert and application_data
+/// (RFC 8446:4304–4306), and handshake and alert content is never empty
+/// (4634–4638). The one place both directions check the inner content type.
+fn check_protected_content(ct: ContentType, content_len: usize) -> Result<(), TLSError> {
+    match ct {
+        ContentType::ApplicationData => Ok(()),
+        ContentType::Handshake | ContentType::Alert => check(content_len > 0),
+        _ => Err(parse_failed()),
+    }
+}
+
+/// RFC 8446:4353–4356, 4800–4803: an alert record holds exactly one alert.
+/// Sender only: the receiver does not check it.
+fn check_alert_length(ct: ContentType, content_len: usize) -> Result<(), TLSError> {
+    match ct {
+        ContentType::Alert => check(content_len == 2),
+        _ => Ok(()),
+    }
+}
+
 /// Derive the AEAD IV with counter `n`
 #[hax_lib::requires(iv.len()  >= 8)]
 fn derive_iv_ctr(iv: &AeadIV, n: u64) -> AeadIV {
@@ -105,12 +144,15 @@ pub(crate) fn encrypt_record_payload(
     pad: usize,
 ) -> Result<Bytes, TLSError> {
     check(key_iv.iv.len() >= 8)?;
-    check(payload.len() <= 16384)?;
-    check(pad <= 16384)?;
+    check_protected_content(ct, payload.len())?;
+    check_alert_length(ct, payload.len())?;
+    // payload + type + padding <= MAX_INNER_PLAINTEXT, without overflow.
+    check_record_length(payload.len() <= MAX_PLAINTEXT)?;
+    check_record_length(pad <= MAX_PLAINTEXT - payload.len())?;
     let iv_ctr = derive_iv_ctr(&key_iv.iv, n);
     let inner_plaintext = payload.concat(bytes1(ct as u8)).concat(Bytes::zeroes(pad));
     let clen = inner_plaintext.len() + 16;
-    if clen <= 65536 {
+    if clen <= MAX_CIPHERTEXT {
         let clenb = (clen as u16).to_be_bytes();
         let ad = bytes(&[23, 3, 3, clenb[0], clenb[1]]);
         let cip = aead_encrypt(&key_iv.key, &iv_ctr, &inner_plaintext, &ad)?;
@@ -143,7 +185,7 @@ fn decrypt_record_payload(
 ) -> Result<(ContentType, Bytes), TLSError> {
     check(kiv.iv.len() >= 8)?;
     let iv_ctr = derive_iv_ctr(&kiv.iv, n);
-    if ciphertext.len() <= 65541 && ciphertext.len() > 21 {
+    if ciphertext.len() <= 5 + MAX_CIPHERTEXT && ciphertext.len() > 21 {
         let clen = ciphertext.len() - 5;
         let clen_bytes = (clen as u16).to_be_bytes();
         let ad = [23, 3, 3, clen_bytes[0], clen_bytes[1]].into();
@@ -151,11 +193,14 @@ fn decrypt_record_payload(
 
         let cip = ciphertext.slice_range(5..ciphertext.len());
         let plain = aead_decrypt(&kiv.key, &iv_ctr, &cip, &ad)?;
+        // Before padlen, whose recursion depth is the padding length.
+        check_record_length(plain.len() <= MAX_INNER_PLAINTEXT)?;
 
         let padding = padlen(&plain, plain.len());
         check(padding < plain.len())?;
         let payload_len = plain.len() - padding - 1;
         let ct = ContentType::try_from_u8(plain[payload_len].declassify())?;
+        check_protected_content(ct, payload_len)?;
         let payload = plain.slice_range(0..payload_len);
         Ok((ct, payload))
     } else {
@@ -344,3 +389,9 @@ pub fn decrypt_data(
         DuplexCipherState1(ae, x, y, kiv, n + 1, exp),
     ))
 }
+
+// Sealed with ChaCha20-Poly1305, bertie's only AEAD. A child module so that
+// the tests reach the private record functions.
+#[cfg(all(test, feature = "chacha20poly1305"))]
+#[path = "test_record_rejects.rs"]
+mod test_record_rejects;

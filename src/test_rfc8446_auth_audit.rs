@@ -39,12 +39,12 @@ const ED25519: Algorithms = algorithms(SignatureScheme::ED25519);
 
 // RFC 8448 messages, byte for byte (§3 lines 376, 382, 415, 441, 692;
 // §5 line 2616).
-const RFC8448_ENCRYPTED_EXTENSIONS: &str = concat!(
+pub(crate) const RFC8448_ENCRYPTED_EXTENSIONS: &str = concat!(
     "080000240022000a00140012001d00170018001901000101010201030104001c",
     "0002400100000000",
 );
 
-const RFC8448_CERTIFICATE: &str = concat!(
+pub(crate) const RFC8448_CERTIFICATE: &str = concat!(
     "0b0001b9000001b50001b0308201ac30820115a003020102020102300d06092a",
     "864886f70d01010b0500300e310c300a06035504031303727361301e170d3136",
     "303733303031323335395a170d3236303733303031323335395a300e310c300a",
@@ -61,7 +61,7 @@ const RFC8448_CERTIFICATE: &str = concat!(
     "a8b2f759409ba3eac9d91d402dcc0cc8f8961229ac9187b42b4de10000",
 );
 
-const RFC8448_CERTIFICATE_VERIFY: &str = concat!(
+pub(crate) const RFC8448_CERTIFICATE_VERIFY: &str = concat!(
     "0f000084080400805a747c5d88fa9bd2e55ab085a61015b7211f824cd484145a",
     "b3ff52f1fda8477b0b7abc90db78e2d33a5c141a078653fa6bef780c5ea248ee",
     "aaa785c4f394cab6d30bbe8d4859ee511f602957b15411ac027671459e46445c",
@@ -69,12 +69,12 @@ const RFC8448_CERTIFICATE_VERIFY: &str = concat!(
     "0d53dfacd42f74f3",
 );
 
-const RFC8448_SERVER_FINISHED: &str = concat!(
+pub(crate) const RFC8448_SERVER_FINISHED: &str = concat!(
     "140000209b9b141d906337fbd2cbdce71df4deda4ab42c309572cb7fffee5454",
     "b78f0718",
 );
 
-const RFC8448_CLIENT_FINISHED: &str = concat!(
+pub(crate) const RFC8448_CLIENT_FINISHED: &str = concat!(
     "14000020a8ec436d677634ae525ac1fcebe11a039ec17694fac6e98527b642f2",
     "edd5ce61",
 );
