@@ -2926,6 +2926,8 @@ pub(crate) fn server_certificate(
     _algs: &Algorithms,
     cert: &Bytes,
 ) -> Result<HandshakeData, TLSError> {
+    // RFC 8446 §4.4.2: opaque cert_data<1..2^24-1>.
+    check(cert.len() > 0)?;
     let cert_request = encode_length_u8(&[])?;
     let encoded_cert = encode_length_u24(cert)?;
     let ext = encode_length_u16(Bytes::new())?;
