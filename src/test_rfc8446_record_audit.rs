@@ -1041,3 +1041,13 @@ fn deviation_sender_handshake_record_over_the_limit() {
         fragment.len()
     );
 }
+
+/// RFC 8446:4350–4351: bertie must not send a zero-length handshake fragment.
+#[test]
+fn deviation_sender_handshake_record_empty() {
+    let (out, well_formed) = bertie_handshake_record(&[]);
+    assert!(
+        out.is_none() || well_formed,
+        "bertie writes an empty handshake fragment"
+    );
+}
