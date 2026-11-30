@@ -966,3 +966,23 @@ fn deviation_sender_inner_plaintext_over_the_limit() {
         }
     });
 }
+
+/// RFC 8446:4504–4505: bertie's own TLSCiphertext.length must not exceed
+/// 2^14 + 256.
+#[test]
+fn deviation_sender_ciphertext_over_the_limit() {
+    big_stack(|| {
+        let kiv = test_key_iv();
+        let content = vec![0x5au8; spec::MAX_PLAINTEXT];
+        if let Some(rec) =
+            bertie_encrypt(ContentType::ApplicationData, &content, spec::MAX_PLAINTEXT)
+        {
+            let c = spec::read_ciphertext(&rec).unwrap();
+            assert!(
+                spec::ciphertext_well_formed(&c),
+                "TLSCiphertext.length {}",
+                rec.len() - 5
+            );
+        }
+    });
+}
