@@ -110,6 +110,15 @@ fn check_protected_content(ct: ContentType, content_len: usize) -> Result<(), TL
     }
 }
 
+/// RFC 8446:4353–4356, 4800–4803: an alert record holds exactly one alert.
+/// Sender only: the receiver does not check it.
+fn check_alert_length(ct: ContentType, content_len: usize) -> Result<(), TLSError> {
+    match ct {
+        ContentType::Alert => check(content_len == 2),
+        _ => Ok(()),
+    }
+}
+
 /// Derive the AEAD IV with counter `n`
 #[hax_lib::requires(iv.len()  >= 8)]
 fn derive_iv_ctr(iv: &AeadIV, n: u64) -> AeadIV {
@@ -135,12 +144,15 @@ pub(crate) fn encrypt_record_payload(
     pad: usize,
 ) -> Result<Bytes, TLSError> {
     check(key_iv.iv.len() >= 8)?;
-    check(payload.len() <= 16384)?;
-    check(pad <= 16384)?;
+    check_protected_content(ct, payload.len())?;
+    check_alert_length(ct, payload.len())?;
+    // payload + type + padding <= MAX_INNER_PLAINTEXT, without overflow.
+    check_record_length(payload.len() <= MAX_PLAINTEXT)?;
+    check_record_length(pad <= MAX_PLAINTEXT - payload.len())?;
     let iv_ctr = derive_iv_ctr(&key_iv.iv, n);
     let inner_plaintext = payload.concat(bytes1(ct as u8)).concat(Bytes::zeroes(pad));
     let clen = inner_plaintext.len() + 16;
-    if clen <= 65536 {
+    if clen <= MAX_CIPHERTEXT {
         let clenb = (clen as u16).to_be_bytes();
         let ad = bytes(&[23, 3, 3, clenb[0], clenb[1]]);
         let cip = aead_encrypt(&key_iv.key, &iv_ctr, &inner_plaintext, &ad)?;
