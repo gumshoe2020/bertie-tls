@@ -928,3 +928,13 @@ fn deviation_receiver_empty_handshake_content() {
     assert_eq!(spec_receive(&kiv, 7, &rec), None, "spec accepts");
     assert_eq!(bertie_receive(&kiv, 7, &rec), None, "bertie accepts");
 }
+
+/// RFC 8446:4634–4638: an alert record with zero-length content is an
+/// unexpected_message.
+#[test]
+fn deviation_receiver_empty_alert_content() {
+    let kiv = test_key_iv();
+    let rec = protect(&kiv, 7, &inner(&[], SA, 0));
+    assert_eq!(spec_receive(&kiv, 7, &rec), None, "spec accepts");
+    assert_eq!(bertie_receive(&kiv, 7, &rec), None, "bertie accepts");
+}
