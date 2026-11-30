@@ -986,3 +986,19 @@ fn deviation_sender_ciphertext_over_the_limit() {
         }
     });
 }
+
+/// RFC 8446:4634–4636: bertie must not send handshake or alert records with
+/// zero-length content.
+#[test]
+fn deviation_sender_empty_handshake_or_alert_content() {
+    let kiv = test_key_iv();
+    for ct in [ContentType::Handshake, ContentType::Alert] {
+        if let Some(rec) = bertie_encrypt(ct, &[], 0) {
+            assert!(
+                spec_written(&kiv, 7, &rec, &[], ct as u8, 0),
+                "type {}",
+                ct as u8
+            );
+        }
+    }
+}
