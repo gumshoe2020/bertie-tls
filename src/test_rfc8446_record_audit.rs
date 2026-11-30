@@ -1013,3 +1013,19 @@ fn deviation_sender_protected_change_cipher_spec() {
         assert!(spec_written(&kiv, 7, &rec, &[1], SC, 0));
     }
 }
+
+/// RFC 8446:4353–4356,4800–4803: an alert record holds exactly one two-byte
+/// alert.
+#[test]
+fn deviation_sender_alert_not_one_message() {
+    let kiv = test_key_iv();
+    for content in [vec![1u8], vec![1, 0, 1, 0]] {
+        if let Some(rec) = bertie_encrypt(ContentType::Alert, &content, 0) {
+            assert!(
+                spec_written(&kiv, 7, &rec, &content, SA, 0),
+                "{} bytes",
+                content.len()
+            );
+        }
+    }
+}
