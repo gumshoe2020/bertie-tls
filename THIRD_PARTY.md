@@ -5,7 +5,9 @@ The TLS HKDF label grammar and key-schedule derivation structure in
 commit `9a75fa8c46e50897b1f43002885d25a34dfa929a`. Per-item file/line citations
 are retained in that source. The hello and extension envelope structure in
 `src/tls13formats/rfc8446_spec.rs` also draws on that commit, specifically
-`src/parsers/MiTLS.Parsers.rfc:454–519,564–641,1154–1173,1232–1273`. Only the structure is ported; no miTLS proof
+`src/parsers/MiTLS.Parsers.rfc:454–519,564–641,1154–1173,1232–1273` (hellos) and
+`644–663,696–706,1177,1184–1192,1194–1197,1203–1214` (EncryptedExtensions,
+Certificate, CertificateVerify, Finished). Only the structure is ported; no miTLS proof
 assumptions or verification status are imported.
 
 Copyright 2015 INRIA and Microsoft Corporation

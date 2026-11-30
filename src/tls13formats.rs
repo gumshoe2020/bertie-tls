@@ -2871,11 +2871,152 @@ pub(crate) fn parse_server_hello(
     }
 }
 
+#[cfg_attr(
+    hax,
+    hax_lib::fstar::before(
+        interface,
+        r#"
+// P3b M2: contracts relating the EncryptedExtensions, Certificate,
+// CertificateVerify and Finished parsers and builders to the RFC 8446 spec
+// readers in src/tls13formats/rfc8446_spec.rs.
+
+/// What `parse_encrypted_extensions` establishes: the spec reads `m` as an
+/// EncryptedExtensions that no receiver rule rejects.
+[@@ "opaque_to_smt"]
+let encrypted_extensions_sound (m: t_Slice u8) : prop =
+  match Spec.read_encrypted_extensions m with
+  | Core_models.Option.Option_Some e -> ~(Spec.encrypted_extensions_must_reject e)
+  | _ -> False
+
+/// What `encrypted_extensions` writes: a well-formed EncryptedExtensions with
+/// no extensions.
+[@@ "opaque_to_smt"]
+let encrypted_extensions_written (m: t_Slice u8) : prop =
+  match Spec.read_encrypted_extensions m with
+  | Core_models.Option.Option_Some e ->
+    Spec.encrypted_extensions_well_formed e /\ Seq.length (Spec.vec e.Spec.f_extensions) == 0
+  | _ -> False
+
+/// What `parse_server_certificate` establishes: the spec reads `m` as a
+/// Certificate that no receiver rule rejects, and bertie returns the first
+/// entry's cert_data (the end-entity certificate, RFC 8446:3615–3616).
+[@@ "opaque_to_smt"]
+let certificate_sound (m: t_Slice u8) (crt: Bertie_tls.Tls13utils.Byte_types.t_Bytes) : prop =
+  match Spec.read_certificate m with
+  | Core_models.Option.Option_Some c ->
+    ~(Spec.certificate_must_reject c) /\
+    Spec.first_cert_data (Spec.vec c.Spec.f_entries) == Core_models.Option.Option_Some (raw crt)
+  | _ -> False
+
+/// What `server_certificate` writes: a well-formed Certificate holding one
+/// entry, whose cert_data is `cert`, with no extensions (the 3-byte length,
+/// the certificate and an empty 2-byte extension block fill the list).
+[@@ "opaque_to_smt"]
+let certificate_written (m: t_Slice u8) (cert: Bertie_tls.Tls13utils.Byte_types.t_Bytes) : prop =
+  match Spec.read_certificate m with
+  | Core_models.Option.Option_Some c ->
+    Spec.certificate_well_formed c /\
+    Spec.first_cert_data (Spec.vec c.Spec.f_entries) == Core_models.Option.Option_Some (raw cert) /\
+    Seq.length (Spec.vec c.Spec.f_entries) == Seq.length (raw cert) + 5
+  | _ -> False
+
+/// The CertificateVerify algorithm is bertie's configured SignatureScheme.
+let cv_algorithm (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms) (a: usize) : prop =
+  match Bertie_tls.Tls13crypto.impl_5__signature_algorithm algs with
+  | Core_models.Result.Result_Ok sa -> Seq.length (raw sa) == 2 /\ a == Spec.uint16 (raw sa)
+  | _ -> False
+
+/// What `parse_certificate_verify` establishes: the spec reads `m` as a
+/// CertificateVerify that no receiver rule rejects, with bertie's algorithm,
+/// and bertie returns the spec's signature field (RSA-PSS), or what the DER
+/// decoder reads from it (ECDSA, design 5; `decode_ecdsa_signature`'s
+/// contracts say what that is).
+[@@ "opaque_to_smt"]
+let certificate_verify_sound (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms)
+    (m: t_Slice u8) (sig: Bertie_tls.Tls13utils.Byte_types.t_Bytes) : prop =
+  match Spec.read_certificate_verify m with
+  | Core_models.Option.Option_Some x ->
+    let s = Spec.vec x.Spec.f_signature in
+    ~(Spec.certificate_verify_must_reject x) /\ cv_algorithm algs x.Spec.f_algorithm /\
+    (match algs.Bertie_tls.Tls13crypto.Algorithm_types.f_signature with
+     | Bertie_tls.Tls13crypto.Algorithm_types.SignatureScheme_EcdsaSecp256r1Sha256 ->
+       (match Bertie_tls.Der.decode_ecdsa_signature s with
+        | Core_models.Result.Result_Ok d -> raw sig == Spec.vec d
+        | _ -> False)
+     | _ -> raw sig == s)
+  | _ -> False
+
+/// What `certificate_verify` writes: a well-formed CertificateVerify with
+/// bertie's algorithm whose signature field is the input (RSA-PSS) or its
+/// DER encoding (ECDSA, from a 64-byte r || s).
+[@@ "opaque_to_smt"]
+let certificate_verify_written (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms)
+    (m: t_Slice u8) (cv: Bertie_tls.Tls13utils.Byte_types.t_Bytes) : prop =
+  match Spec.read_certificate_verify m with
+  | Core_models.Option.Option_Some x ->
+    let s = Spec.vec x.Spec.f_signature in
+    Spec.certificate_verify_well_formed x /\ cv_algorithm algs x.Spec.f_algorithm /\
+    (match algs.Bertie_tls.Tls13crypto.Algorithm_types.f_signature with
+     | Bertie_tls.Tls13crypto.Algorithm_types.SignatureScheme_EcdsaSecp256r1Sha256 ->
+       Seq.length (raw cv) == 64 /\
+       (match Bertie_tls.Der.encode_ecdsa_signature (raw cv) with
+        | Core_models.Result.Result_Ok d -> s == Spec.vec d
+        | _ -> False)
+     | _ -> s == raw cv)
+  | _ -> False
+
+/// What `parse_finished` establishes: the spec reads `m` as a Finished and
+/// bertie returns its verify_data.
+[@@ "opaque_to_smt"]
+let finished_sound (m: t_Slice u8) (vd: Bertie_tls.Tls13utils.Byte_types.t_Bytes) : prop =
+  match Spec.read_finished m with
+  | Core_models.Option.Option_Some f ->
+    ~(Spec.finished_must_reject f) /\ raw vd == Spec.vec f.Spec.f_verify_data
+  | _ -> False
+
+/// What `finished` writes: a well-formed Finished whose verify_data is `vd`.
+[@@ "opaque_to_smt"]
+let finished_written (m: t_Slice u8) (vd: Bertie_tls.Tls13utils.Byte_types.t_Bytes) : prop =
+  match Spec.read_finished m with
+  | Core_models.Option.Option_Some f ->
+    Spec.finished_well_formed f /\ Spec.vec f.Spec.f_verify_data == raw vd
+  | _ -> False
+"#
+    )
+)]
+#[cfg_attr(
+    hax,
+    hax_lib::fstar::before(
+        r#"
+/// A message with an EncryptedExtensions header and an empty extension list.
+let lemma_encrypted_extensions_written (m: t_Slice u8)
+  : Lemma (requires Spec.header m 8 /\ Seq.length m == 6 /\
+                    v (Seq.index m 4) == 0 /\ v (Seq.index m 5) == 0)
+          (ensures encrypted_extensions_written m)
+  = reveal_opaque (`%encrypted_extensions_written) (encrypted_extensions_written m);
+    let b = Spec.body m in
+    assert (Seq.index b 0 == Seq.index m 4 /\ Seq.index b 1 == Seq.index m 5);
+    Spec.lemma_empty_envelopes Spec.v_ENCRYPTED_EXTENSIONS (Seq.slice b 2 2);
+    Spec.lemma_read_encrypted_extensions m
+"#
+    )
+)]
 #[cfg_attr(feature = "hax-pv", proverif::replace(""))]
+#[hax_lib::ensures(|result| match result {
+    Result::Ok(m) => fstar!("encrypted_extensions_written (Bertie_tls.Tls13formats.Handshake_data.hraw m)"),
+    _ => true.to_prop() })]
 pub(crate) fn encrypted_extensions(_algs: &Algorithms) -> Result<HandshakeData, TLSError> {
-    let handshake_type = bytes1(HandshakeType::EncryptedExtensions as u8);
-    let enc_extensions_msg =
-        HandshakeData(handshake_type.concat(encode_length_u24(&encode_length_u16(Bytes::new())?)?));
+    // `from_bytes` writes the same bytes as the type byte concatenated with
+    // the uint24-prefixed body, and its contract states the header.
+    let enc_extensions_msg = HandshakeData::from_bytes(
+        HandshakeType::EncryptedExtensions,
+        &encode_length_u16(Bytes::new())?,
+    )?;
+    #[cfg(hax)]
+    hax_lib::fstar!(
+        "let m = Bertie_tls.Tls13formats.Handshake_data.hraw enc_extensions_msg in
+         lemma_encrypted_extensions_written m"
+    );
     Ok(enc_extensions_msg)
 }
 
@@ -2897,6 +3038,39 @@ reduc forall algs: $:{Algorithms};
       ) = ()."
     )
 )]
+#[cfg_attr(
+    hax,
+    hax_lib::fstar::before(
+        r#"
+/// The facts `parse_encrypted_extensions` checks, as the spec reads them.
+#push-options "--z3rlimit 40"
+let lemma_encrypted_extensions_sound (m: t_Slice u8)
+  : Lemma (requires Seq.length m >= 4 /\ v (Seq.index m 0) == 8 /\
+            (let e = Seq.slice m 1 (Seq.length m) in
+             65536 * v (Seq.index e 0) + 256 * v (Seq.index e 1) + v (Seq.index e 2) ==
+               Seq.length e - 3 /\
+             (let l = Seq.slice e 3 (Seq.length e) in
+              Seq.length l >= 2 /\
+              256 * v (Seq.index l 0) + v (Seq.index l 1) == Seq.length l - 2 /\
+              Spec.envelopes_valid (Seq.slice l 2 (Seq.length l)) /\
+              ~(Spec.has_illegal_extension Spec.v_ENCRYPTED_EXTENSIONS (Seq.slice l 2 (Seq.length l))))))
+          (ensures encrypted_extensions_sound m)
+  = reveal_opaque (`%encrypted_extensions_sound) (encrypted_extensions_sound m);
+    let e = Seq.slice m 1 (Seq.length m) in
+    let l = Seq.slice e 3 (Seq.length e) in
+    Seq.slice_slice m 1 (Seq.length m) 3 (Seq.length e);
+    assert (Spec.body m == l);
+    assert (Seq.index e 0 == Seq.index m 1 /\ Seq.index e 1 == Seq.index m 2 /\
+            Seq.index e 2 == Seq.index m 3);
+    lemma_uint16_value l;
+    Spec.lemma_read_encrypted_extensions m
+#pop-options
+"#
+    )
+)]
+#[hax_lib::ensures(|result| match result {
+    Result::Ok(_) => fstar!("encrypted_extensions_sound (Bertie_tls.Tls13formats.Handshake_data.hraw encrypted_extensions)"),
+    _ => true.to_prop() })]
 pub(crate) fn parse_encrypted_extensions(
     _algs: &Algorithms,
     encrypted_extensions: &HandshakeData,
@@ -2913,16 +3087,30 @@ pub(crate) fn parse_encrypted_extensions(
     check_length_encoding_u24(extensions)?;
     let list = &extensions[3..extensions.len()];
     check_length_encoding_u16_slice(list)?;
-    check_encrypted_extensions(&list[2..list.len()])
+    check_encrypted_extensions(&list[2..list.len()])?;
+    #[cfg(hax)]
+    hax_lib::fstar!(
+        "let m = Bertie_tls.Tls13formats.Handshake_data.hraw encrypted_extensions in
+         lemma_encrypted_extensions_sound m"
+    );
+    Ok(())
 }
 
 /// Check every extension in the EncryptedExtensions list `b` (RFC 8446 §4.3.1).
 #[hax_lib::decreases(b.len().to_int())]
+#[hax_lib::ensures(|result| match result {
+    Result::Ok(_) => fstar!("Spec.envelopes_valid b /\\
+                             ~(Spec.has_illegal_extension Spec.v_ENCRYPTED_EXTENSIONS b)"),
+    _ => true.to_prop() })]
 fn check_encrypted_extensions(b: &[U8]) -> Result<(), TLSError> {
     if b.is_empty() {
+        #[cfg(hax)]
+        hax_lib::fstar!("Spec.lemma_empty_envelopes Spec.v_ENCRYPTED_EXTENSIONS b");
         Ok(())
     } else {
         let len = check_encrypted_extension(b)?;
+        #[cfg(hax)]
+        hax_lib::fstar!("Spec.lemma_envelopes_step Spec.v_ENCRYPTED_EXTENSIONS b");
         check_encrypted_extensions(&b[len..b.len()])
     }
 }
@@ -2932,8 +3120,10 @@ fn check_encrypted_extensions(b: &[U8]) -> Result<(), TLSError> {
 /// server_name (empty, RFC 6066 §3) and supported_groups in EncryptedExtensions.
 /// Every other type is forbidden there or was not offered.
 #[hax_lib::ensures(|result| match result {
-    Result::Ok(len) => len >= 4 && len <= b.len(),
-    _ => true })]
+    Result::Ok(len) => (len >= 4 && len <= b.len()).to_prop().and(fstar!(
+        "v len == 4 + 256 * v (Seq.index b 2) + v (Seq.index b 3) /\\
+         ~(Spec.recognized_but_not_allowed Spec.v_ENCRYPTED_EXTENSIONS (Spec.uint16 b))")),
+    _ => true.to_prop() })]
 fn check_encrypted_extension(b: &[U8]) -> Result<usize, TLSError> {
     if b.len() < 4 {
         Err(parse_failed())
@@ -2955,15 +3145,65 @@ fn check_named_group_list(b: &[U8]) -> Result<(), TLSError> {
     check(b.len() > 2 && b.len() % 2 == 0)
 }
 
+#[cfg_attr(
+    hax,
+    hax_lib::fstar::before(
+        r#"
+/// The Certificate bytes `server_certificate` builds, read by the spec: an
+/// empty request context, then a list holding `ec` (uint24 length and the
+/// certificate) and `ext` (an empty extension block).
+#push-options "--z3rlimit 80"
+let lemma_certificate_written (m creq cwe ec ext: t_Slice u8)
+    (cert: Bertie_tls.Tls13utils.Byte_types.t_Bytes)
+  : Lemma
+    (requires
+      Spec.header m 11 /\ Spec.body m == Seq.append creq cwe /\
+      Seq.length creq == 1 /\ v (Seq.index creq 0) == 0 /\
+      Seq.length cwe >= 3 /\
+      65536 * v (Seq.index cwe 0) + 256 * v (Seq.index cwe 1) + v (Seq.index cwe 2) ==
+        Seq.length cwe - 3 /\
+      Seq.slice cwe 3 (Seq.length cwe) == Seq.append ec ext /\
+      Seq.length ec >= 3 /\
+      65536 * v (Seq.index ec 0) + 256 * v (Seq.index ec 1) + v (Seq.index ec 2) ==
+        Seq.length ec - 3 /\
+      Seq.slice ec 3 (Seq.length ec) == raw cert /\ Seq.length (raw cert) > 0 /\
+      Seq.length ext == 2 /\ v (Seq.index ext 0) == 0 /\ v (Seq.index ext 1) == 0)
+    (ensures certificate_written m cert)
+  = reveal_opaque (`%certificate_written) (certificate_written m cert);
+    let b = Spec.body m in
+    let entries = Seq.append ec ext in
+    let n = Seq.length (raw cert) in
+    assert (Seq.index b 0 == Seq.index creq 0);
+    assert (Seq.index b 1 == Seq.index cwe 0 /\ Seq.index b 2 == Seq.index cwe 1 /\
+            Seq.index b 3 == Seq.index cwe 2);
+    assert (Seq.equal (Seq.slice b 4 (Seq.length b)) entries);
+    assert (Seq.equal (Seq.slice b 1 1) Seq.empty);
+    assert (Seq.index entries 0 == Seq.index ec 0 /\ Seq.index entries 1 == Seq.index ec 1 /\
+            Seq.index entries 2 == Seq.index ec 2);
+    assert (Seq.index entries (3 + n) == Seq.index ext 0 /\
+            Seq.index entries (4 + n) == Seq.index ext 1);
+    let rest = Seq.slice entries (5 + n) (Seq.length entries) in
+    assert (Seq.length rest == 0);
+    Spec.lemma_every_entry_empty Spec.EntryRule_Envelopes rest;
+    Spec.lemma_every_entry_empty Spec.EntryRule_Legal rest;
+    Spec.lemma_every_entry_empty Spec.EntryRule_Unique rest;
+    Spec.lemma_every_entry_step Spec.EntryRule_Envelopes entries;
+    Spec.lemma_every_entry_step Spec.EntryRule_Legal entries;
+    Spec.lemma_every_entry_step Spec.EntryRule_Unique entries;
+    Spec.lemma_first_cert_data entries;
+    assert (Seq.equal (Seq.slice entries 3 (3 + n)) (raw cert));
+    Spec.lemma_read_certificate m 0
+#pop-options
+"#
+    )
+)]
 #[hax_lib::proverif::replace("")]
 #[hax_lib::ensures(|result| match result {
-    Result::Ok(cert_msg) => {
-        match parse_server_certificate(&cert_msg) {
-            Result::Ok(ct) =>
-                &ct == cert,
+    Result::Ok(cert_msg) => (match parse_server_certificate(&cert_msg) {
+            Result::Ok(ct) => &ct == cert,
             _ => false
-        }},
-    _ => true})]
+        }).to_prop().and(fstar!("certificate_written (Bertie_tls.Tls13formats.Handshake_data.hraw cert_msg) cert")),
+    _ => true.to_prop()})]
 pub(crate) fn server_certificate(
     _algs: &Algorithms,
     cert: &Bytes,
@@ -2978,6 +3218,12 @@ pub(crate) fn server_certificate(
         HandshakeType::Certificate,
         &cert_request.concat(cert_with_extension),
     )?;
+    #[cfg(hax)]
+    hax_lib::fstar!(
+        "let m = Bertie_tls.Tls13formats.Handshake_data.hraw cert_msg in
+         lemma_certificate_written m (raw cert_request) (raw cert_with_extension) (raw encoded_cert)
+           (raw ext) cert"
+    );
 
     // Defensively checking if the serialization is correct
     #[cfg(feature = "defensive")]
@@ -3014,10 +3260,48 @@ cert: $:{Bytes};
   ) = cert."
     )
 )]
+#[cfg_attr(
+    hax,
+    hax_lib::fstar::before(
+        r#"
+/// The facts `parse_server_certificate` checks, as the spec reads them: a
+/// `c`-byte request context, then a certificate_list of exactly its uint24
+/// length whose entries all read without illegal extensions, and `crt` the
+/// first entry's cert_data.
+#push-options "--z3rlimit 60 --split_queries always"
+let lemma_certificate_sound (m: t_Slice u8) (c: nat) (crt: Bertie_tls.Tls13utils.Byte_types.t_Bytes)
+  : Lemma
+    (requires
+      Spec.header m 11 /\
+      (let b = Spec.body m in
+       Seq.length b >= 1 + c /\ v (Seq.index b 0) == c /\
+       (let list = Seq.slice b (1 + c) (Seq.length b) in
+        Seq.length list >= 3 /\
+        65536 * v (Seq.index list 0) + 256 * v (Seq.index list 1) + v (Seq.index list 2) ==
+          Seq.length list - 3 /\
+        (let e = Seq.slice b (4 + c) (Seq.length b) in
+         Spec.every_entry Spec.EntryRule_Envelopes e /\ Spec.every_entry Spec.EntryRule_Legal e /\
+         Seq.length e >= 3 /\
+         (let n = 65536 * v (Seq.index e 0) + 256 * v (Seq.index e 1) + v (Seq.index e 2) in
+          n <= Seq.length e - 3 /\ raw crt == Seq.slice b (7 + c) (7 + c + n))))))
+    (ensures certificate_sound m crt)
+  = reveal_opaque (`%certificate_sound) (certificate_sound m crt);
+    let b = Spec.body m in
+    let list = Seq.slice b (1 + c) (Seq.length b) in
+    assert (Seq.index list 0 == Seq.index b (1 + c) /\ Seq.index list 1 == Seq.index b (2 + c) /\
+            Seq.index list 2 == Seq.index b (3 + c));
+    Spec.lemma_certificate_read_sound m c
+#pop-options
+"#
+    )
+)]
+#[hax_lib::ensures(|result| match result {
+    Result::Ok(crt) => fstar!("certificate_sound (Bertie_tls.Tls13formats.Handshake_data.hraw certificate) crt"),
+    _ => true.to_prop() })]
 pub(crate) fn parse_server_certificate(certificate: &HandshakeData) -> Result<Bytes, TLSError> {
     let HandshakeData(sc) = certificate.as_handshake_message(HandshakeType::Certificate)?;
     let mut next = 0;
-    let creqlen = length_u8_encoded(&sc[0..sc.len()])?;
+    let creqlen = length_u8_encoded(sc.as_raw())?;
     next = next + 1 + creqlen;
     check_length_encoding_u24(sc.raw_slice(next..sc.len()))?;
     next += 3;
@@ -3025,16 +3309,35 @@ pub(crate) fn parse_server_certificate(certificate: &HandshakeData) -> Result<By
     let crtlen = length_u24_encoded(sc.raw_slice(next..sc.len()))?;
     next += 3;
     let crt = sc.slice_range(next..next + crtlen);
+    #[cfg(hax)]
+    hax_lib::fstar!(
+        "assert (Spec.body (Bertie_tls.Tls13formats.Handshake_data.hraw certificate) == raw sc);
+         lemma_certificate_sound (Bertie_tls.Tls13formats.Handshake_data.hraw certificate) (v creqlen) crt"
+    );
     Ok(crt)
 }
 
 /// Check every CertificateEntry in the certificate_list `b` (RFC 8446 §4.4.2).
 #[hax_lib::decreases(b.len().to_int())]
+#[hax_lib::ensures(|result| match result {
+    Result::Ok(_) => fstar!("Spec.every_entry Spec.EntryRule_Envelopes b /\\
+                             Spec.every_entry Spec.EntryRule_Legal b"),
+    _ => true.to_prop() })]
 fn check_certificate_entries(b: &[U8]) -> Result<(), TLSError> {
     if b.is_empty() {
+        #[cfg(hax)]
+        hax_lib::fstar!(
+            "Spec.lemma_every_entry_empty Spec.EntryRule_Envelopes b;
+             Spec.lemma_every_entry_empty Spec.EntryRule_Legal b"
+        );
         Ok(())
     } else {
         let len = check_certificate_entry(b)?;
+        #[cfg(hax)]
+        hax_lib::fstar!(
+            "Spec.lemma_every_entry_step Spec.EntryRule_Envelopes b;
+             Spec.lemma_every_entry_step Spec.EntryRule_Legal b"
+        );
         check_certificate_entries(&b[len..b.len()])
     }
 }
@@ -3042,8 +3345,11 @@ fn check_certificate_entries(b: &[U8]) -> Result<(), TLSError> {
 /// Check the CertificateEntry at the start of `b` and return its length:
 /// `opaque cert_data<1..2^24-1>` and an extensions block.
 #[hax_lib::ensures(|result| match result {
-    Result::Ok(len) => len >= 6 && len <= b.len(),
-    _ => true })]
+    Result::Ok(len) => (len >= 6 && len <= b.len()).to_prop().and(fstar!(
+        "(let n = 65536 * v (Seq.index b 0) + 256 * v (Seq.index b 1) + v (Seq.index b 2) in
+          n > 0 /\\ v len == 5 + n /\\
+          v (Seq.index b (3 + n)) == 0 /\\ v (Seq.index b (4 + n)) == 0)")),
+    _ => true.to_prop() })]
 fn check_certificate_entry(b: &[U8]) -> Result<usize, TLSError> {
     let len = length_u24_encoded(b)?;
     if len == 0 {
@@ -3059,6 +3365,9 @@ fn check_certificate_entry(b: &[U8]) -> Result<usize, TLSError> {
 /// status_request and signed_certificate_timestamp here (RFC 8446 §4.2), and
 /// bertie's ClientHello offers neither, so the block must be empty. A first
 /// envelope that does not fit is a grammar error; any other is rejected.
+#[hax_lib::ensures(|result| match result {
+    Result::Ok(_) => b.len() == 0,
+    _ => true })]
 fn check_certificate_entry_extensions(b: &[U8]) -> Result<(), TLSError> {
     if b.is_empty() {
         Ok(())
@@ -3070,14 +3379,70 @@ fn check_certificate_entry_extensions(b: &[U8]) -> Result<(), TLSError> {
     }
 }
 
+#[cfg_attr(
+    hax,
+    hax_lib::fstar::before(
+        r#"
+/// The signature field `certificate_verify` writes for the input `cv`.
+let cv_field_written (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms)
+    (s: t_Slice u8) (cv: Bertie_tls.Tls13utils.Byte_types.t_Bytes) : prop =
+  match algs.Bertie_tls.Tls13crypto.Algorithm_types.f_signature with
+  | Bertie_tls.Tls13crypto.Algorithm_types.SignatureScheme_EcdsaSecp256r1Sha256 ->
+    Seq.length (raw cv) == 64 /\
+    (match Bertie_tls.Der.encode_ecdsa_signature (raw cv) with
+     | Core_models.Result.Result_Ok d -> s == Spec.vec d
+     | _ -> False)
+  | _ -> s == raw cv
+
+/// The scheme code bytes `signature_algorithm` returns (its contract).
+let scheme_code (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms) (r: t_Slice u8) : prop =
+  Seq.length r == 2 /\
+  (match algs.Bertie_tls.Tls13crypto.Algorithm_types.f_signature with
+   | Bertie_tls.Tls13crypto.Algorithm_types.SignatureScheme_RsaPssRsaSha256 ->
+     v (Seq.index r 0) == 8 /\ v (Seq.index r 1) == 4
+   | Bertie_tls.Tls13crypto.Algorithm_types.SignatureScheme_EcdsaSecp256r1Sha256 ->
+     v (Seq.index r 0) == 4 /\ v (Seq.index r 1) == 3
+   | _ -> False)
+
+/// The CertificateVerify bytes `certificate_verify` builds, read by the spec:
+/// the scheme code `sa`, then the uint16-prefixed signature field.
+#push-options "--z3rlimit 60"
+let lemma_certificate_verify_written (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms)
+    (m enc: t_Slice u8) (sa sv cv: Bertie_tls.Tls13utils.Byte_types.t_Bytes)
+  : Lemma
+    (requires
+      Spec.header m 15 /\ Spec.body m == Seq.append (raw sa) enc /\
+      Bertie_tls.Tls13crypto.impl_5__signature_algorithm algs == Core_models.Result.Result_Ok sa /\
+      scheme_code algs (raw sa) /\ Seq.length enc >= 2 /\
+      256 * v (Seq.index enc 0) + v (Seq.index enc 1) == Seq.length enc - 2 /\
+      Seq.slice enc 2 (Seq.length enc) == raw sv /\ cv_field_written algs (raw sv) cv)
+    (ensures certificate_verify_written algs m cv)
+  = reveal_opaque (`%certificate_verify_written) (certificate_verify_written algs m cv);
+    let b = Spec.body m in
+    assert (Seq.length (raw sa) == 2);
+    assert (Seq.index b 0 == Seq.index (raw sa) 0 /\ Seq.index b 1 == Seq.index (raw sa) 1);
+    assert (Seq.index b 2 == Seq.index enc 0 /\ Seq.index b 3 == Seq.index enc 1);
+    assert (Seq.equal (Seq.slice b 4 (Seq.length b)) (raw sv));
+    lemma_uint16_value (raw sa);
+    Spec.lemma_read_certificate_verify m
+#pop-options
+"#
+    )
+)]
 #[hax_lib::ensures(|result| match result {
-    Result::Ok(cert_verify_msg) => {
-        match parse_certificate_verify(algs, &cert_verify_msg) {
-            Result::Ok(sig) =>
-                &sig == cv,
+    Result::Ok(cert_verify_msg) => (match parse_certificate_verify(algs, &cert_verify_msg) {
+            Result::Ok(sig) => &sig == cv,
             _ => false
-        }},
-    _ => true})]
+        }).to_prop().and(fstar!("certificate_verify_written algs (Bertie_tls.Tls13formats.Handshake_data.hraw cert_verify_msg) cv")),
+    Result::Err(e) => fstar!("algs.Bertie_tls.Tls13crypto.Algorithm_types.f_signature ==
+                                Bertie_tls.Tls13crypto.Algorithm_types.SignatureScheme_ED25519 ==>
+                              e == Bertie_tls.Tls13utils.v_UNSUPPORTED_ALGORITHM")})]
+// P3b M2: within this module F* gives the solver the body of
+// `parse_certificate_verify` (extracted earlier), which the defensive reparse
+// calls. With it, the postcondition fails at the module default rlimit; the
+// same function with the parser abstract verifies at 15. As for P3a's
+// `client_hello`: one query per obligation and a raised limit.
+#[hax_lib::fstar::options("--z3rlimit 150 --split_queries always")]
 #[hax_lib::proverif::replace("")]
 pub(crate) fn certificate_verify(algs: &Algorithms, cv: &Bytes) -> Result<HandshakeData, TLSError> {
     let sv = (match algs.signature {
@@ -3088,16 +3453,27 @@ pub(crate) fn certificate_verify(algs: &Algorithms, cv: &Bytes) -> Result<Handsh
                 Err(parse_failed())
             } else {
                 match der::encode_ecdsa_signature(raw.as_slice()) {
-                    Ok(der_sig) => Ok(Bytes::from(der_sig)),
+                    // `from_slice` rather than `From`: F* callers do not see
+                    // the postconditions of trait implementations.
+                    Ok(der_sig) => Ok(Bytes::from_slice(der_sig.as_slice())),
                     Err(e) => Err(e),
                 }
             }
         }
         SignatureScheme::ED25519 => Err(UNSUPPORTED_ALGORITHM),
     })?;
+    #[cfg(hax)]
+    hax_lib::fstar!("assert (cv_field_written algs (raw sv) cv)");
 
-    let sig = algs.signature_algorithm()?.concat(encode_length_u16(sv)?);
+    let sa = algs.signature_algorithm()?;
+    let enc = encode_length_u16(sv)?;
+    let sig = sa.concat(enc);
     let cert_verify_msg = HandshakeData::from_bytes(HandshakeType::CertificateVerify, &sig)?;
+    #[cfg(hax)]
+    hax_lib::fstar!(
+        "let m = Bertie_tls.Tls13formats.Handshake_data.hraw cert_verify_msg in
+         lemma_certificate_verify_written algs m (raw enc) sa sv cv"
+    );
 
     // Defensively checking if the serialization is correct
     #[cfg(feature = "defensive")]
@@ -3109,6 +3485,49 @@ pub(crate) fn certificate_verify(algs: &Algorithms, cv: &Bytes) -> Result<Handsh
     Ok(cert_verify_msg)
 }
 
+#[cfg_attr(
+    hax,
+    hax_lib::fstar::before(
+        r#"
+/// The signature value `parse_certificate_verify` returns for the field `s`.
+let cv_value_read (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms)
+    (s: t_Slice u8) (sig: Bertie_tls.Tls13utils.Byte_types.t_Bytes) : prop =
+  match algs.Bertie_tls.Tls13crypto.Algorithm_types.f_signature with
+  | Bertie_tls.Tls13crypto.Algorithm_types.SignatureScheme_EcdsaSecp256r1Sha256 ->
+    (match Bertie_tls.Der.decode_ecdsa_signature s with
+     | Core_models.Result.Result_Ok d -> raw sig == Spec.vec d
+     | _ -> False)
+  | _ -> raw sig == s
+
+/// The facts `parse_certificate_verify` checks, as the spec reads them.
+#push-options "--z3rlimit 60"
+let lemma_certificate_verify_sound (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms)
+    (m: t_Slice u8) (sa sig: Bertie_tls.Tls13utils.Byte_types.t_Bytes)
+  : Lemma
+    (requires
+      Spec.header m 15 /\
+      (let b = Spec.body m in
+       Seq.length b >= 4 /\
+       Bertie_tls.Tls13crypto.impl_5__signature_algorithm algs == Core_models.Result.Result_Ok sa /\
+       Seq.length (raw sa) == 2 /\ raw sa == Seq.slice b 0 2 /\
+       (let r = Seq.slice b 2 (Seq.length b) in
+        256 * v (Seq.index r 0) + v (Seq.index r 1) == Seq.length r - 2) /\
+       cv_value_read algs (Seq.slice b 4 (Seq.length b)) sig))
+    (ensures certificate_verify_sound algs m sig)
+  = reveal_opaque (`%certificate_verify_sound) (certificate_verify_sound algs m sig);
+    let b = Spec.body m in
+    let r = Seq.slice b 2 (Seq.length b) in
+    assert (Seq.index r 0 == Seq.index b 2 /\ Seq.index r 1 == Seq.index b 3);
+    assert (Seq.index (raw sa) 0 == Seq.index b 0 /\ Seq.index (raw sa) 1 == Seq.index b 1);
+    lemma_uint16_value (raw sa);
+    Spec.lemma_read_certificate_verify m
+#pop-options
+"#
+    )
+)]
+#[hax_lib::ensures(|result| match result {
+    Result::Ok(sig) => fstar!("certificate_verify_sound algs (Bertie_tls.Tls13formats.Handshake_data.hraw certificate_verify) sig"),
+    _ => true.to_prop() })]
 #[cfg_attr(
     feature = "hax-pv",
     proverif::replace(
@@ -3135,14 +3554,18 @@ pub(crate) fn parse_certificate_verify(
 ) -> Result<Bytes, TLSError> {
     let HandshakeData(cv) =
         certificate_verify.as_handshake_message(HandshakeType::CertificateVerify)?;
-    let sa = algs.signature();
-    check_eq_with_slice(algs.signature_algorithm()?.as_raw(), cv.as_raw(), 0, 2)?;
+    let sa = algs.signature_algorithm()?;
+    check_eq_with_slice(sa.as_raw(), cv.as_raw(), 0, 2)?;
     check_length_encoding_u16(&cv.slice_range(2..cv.len()))?;
-    match sa {
+    // The field, not `algs.signature()`: F* callers see only the contracts
+    // of other modules' functions, and the getter has none.
+    let result = match algs.signature {
         SignatureScheme::EcdsaSecp256r1Sha256 => {
             let der_sig = cv.slice_range(4..cv.len()).declassify();
             match der::decode_ecdsa_signature(der_sig.as_slice()) {
-                Ok(raw) => Ok(Bytes::from(raw)),
+                // `from_slice` rather than `From`: F* callers do not see the
+                // postconditions of trait implementations.
+                Ok(raw) => Ok(Bytes::from_slice(raw.as_slice())),
                 Err(e) => Err(e),
             }
         }
@@ -3154,20 +3577,34 @@ pub(crate) fn parse_certificate_verify(
                 Err(INVALID_SIGNATURE)
             }
         }
-    }
+    };
+    #[cfg(hax)]
+    hax_lib::fstar!(
+        "match result with
+         | Core_models.Result.Result_Ok sig ->
+           assert (Spec.body (Bertie_tls.Tls13formats.Handshake_data.hraw certificate_verify) == raw cv);
+           lemma_certificate_verify_sound algs
+             (Bertie_tls.Tls13formats.Handshake_data.hraw certificate_verify) sa sig
+         | _ -> ()"
+    );
+    result
 }
 
 #[hax_lib::proverif::replace("")]
 #[hax_lib::ensures(|result| match result {
-    Result::Ok(finished_msg) => {
-        match parse_finished(&finished_msg) {
-            Result::Ok(parsed_vd) =>
-                &parsed_vd == vd,
+    Result::Ok(finished_msg) => (match parse_finished(&finished_msg) {
+            Result::Ok(parsed_vd) => &parsed_vd == vd,
             _ => false
-        }},
-    _ => true})]
+        }).to_prop().and(fstar!("finished_written (Bertie_tls.Tls13formats.Handshake_data.hraw finished_msg) vd")),
+    _ => true.to_prop()})]
 pub(crate) fn finished(vd: &Bytes) -> Result<HandshakeData, TLSError> {
     let finished_msg = HandshakeData::from_bytes(HandshakeType::Finished, vd)?;
+    #[cfg(hax)]
+    hax_lib::fstar!(
+        "let m = Bertie_tls.Tls13formats.Handshake_data.hraw finished_msg in
+         Spec.lemma_read_finished m;
+         reveal_opaque (`%finished_written) (finished_written m vd)"
+    );
 
     // Defensively checking if the serialization is correct
     #[cfg(feature = "defensive")]
@@ -3197,8 +3634,17 @@ reduc forall
     "
     )
 )]
+#[hax_lib::ensures(|result| match result {
+    Result::Ok(vd) => fstar!("finished_sound (Bertie_tls.Tls13formats.Handshake_data.hraw finished) vd"),
+    _ => true.to_prop() })]
 pub(crate) fn parse_finished(finished: &HandshakeData) -> Result<Bytes, TLSError> {
     let HandshakeData(fin) = finished.as_handshake_message(HandshakeType::Finished)?;
+    #[cfg(hax)]
+    hax_lib::fstar!(
+        "let m = Bertie_tls.Tls13formats.Handshake_data.hraw finished in
+         Spec.lemma_read_finished m;
+         reveal_opaque (`%finished_sound) (finished_sound m fin)"
+    );
     Ok(fin)
 }
 
