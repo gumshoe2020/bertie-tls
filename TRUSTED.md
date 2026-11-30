@@ -211,6 +211,21 @@ deviation audit. Like the key-schedule spec, hax extracts it with full
 definitions, and it is a strict F* root. It also holds F*-only lemmas about
 `read` (no executable code).
 
+P3b extends it to the server's authentication messages, read with the same
+three parts (`read_*`, `*_must_reject`, `*_well_formed`): EncryptedExtensions
+(§4.3.1), Certificate with X.509 entries (§4.4.2, §4.4.2.4), CertificateVerify
+(§4.4.3) and Finished (§4.4.4). Extension bodies in EncryptedExtensions and
+CertificateEntry are opaque envelopes. Checks that need earlier messages (offered
+extensions, the offered signature scheme, signature validity, verify_data length
+and value, chain validation) are listed in the source as state-dependent and are
+not part of it. The structure is ported from the same miTLS commit
+(`src/parsers/MiTLS.Parsers.rfc:644–663,696–706,1177,1184–1192,1194–1197,1203–1214`).
+It is checked against RFC 8448 §3 (the server's EncryptedExtensions, Certificate,
+CertificateVerify and Finished, and the ECDSA CertificateVerify of §5;
+`test_rfc8446_auth_audit.rs`) and against a 50-case deviation audit, with no
+deviation since #111. bertie is stricter than the spec on unoffered extensions
+in EncryptedExtensions and CertificateEntry, which the spec reads as opaque.
+
 Functional (RFC) contracts proved against it:
 - P3a M2: every hello extension check and the seven extension builders.
 - P3a M3:
@@ -219,6 +234,19 @@ Functional (RFC) contracts proved against it:
     value is the spec's field;
   - `client_hello` and `server_hello` (PSK off): the bytes are a
     `well_formed` hello carrying exactly the inputs.
+- P3b M2:
+  - `parse_encrypted_extensions`, `parse_server_certificate`,
+    `parse_certificate_verify` and `parse_finished`: on success, the spec reads
+    the message and no receiver rule rejects it; the returned certificate is
+    the first entry's cert_data, the returned signature is the spec's field
+    (RSA-PSS) or what `der::decode_ecdsa_signature` reads from it (ECDSA), and
+    the returned verify_data is the spec's;
+  - `encrypted_extensions`, `server_certificate`, `certificate_verify` and
+    `finished`: the bytes are a `well_formed` message carrying exactly the
+    inputs (no extensions; one entry with no extensions; the input or
+    `der::encode_ecdsa_signature` of it; the input). These hold from the
+    construction, without the `defensive` reparse. `certificate_verify`
+    returns `UNSUPPORTED_ALGORITHM` for Ed25519.
 
 The round trip is proved from the construction for all inputs except an empty
 server name or key share, a session id over 32 bytes and the HelloRetryRequest

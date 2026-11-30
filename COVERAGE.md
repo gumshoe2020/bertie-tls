@@ -179,6 +179,31 @@ v1.13.3, M3–M4 (#108) passed the recorded-floor ratchet with no exception:
 proven rose from 4,185 to 4,228 lines (81.29% to 81.45%), with tested (251) and
 unverified (712) unchanged.
 
+## RFC 8446 server authentication formats (P3b)
+
+The same spec module also reads EncryptedExtensions, Certificate,
+CertificateVerify and Finished (TRUSTED.md, Specifications). Units with
+functional (RFC) contracts against it:
+
+- parsers: `parse_encrypted_extensions`, `parse_server_certificate`,
+  `parse_certificate_verify`, `parse_finished`: soundness against the readers
+  and `*_must_reject`; returned values equal to the spec's fields (ECDSA:
+  what `der::decode_ecdsa_signature` reads from the field);
+- builders: `encrypted_extensions`, `server_certificate`,
+  `certificate_verify`, `finished`: `well_formed` messages carrying exactly
+  the inputs (ECDSA: `der::encode_ecdsa_signature` of the input);
+- their parts `check_encrypted_extension(s)`, `check_certificate_entry`,
+  `check_certificate_entries`, `check_certificate_entry_extensions`.
+
+Supporting value contracts: `Algorithms::signature_algorithm` (the two scheme
+codes) and the handshake type values 8, 11, 15 and 20.
+
+On formal-coverage v1.13.3 the P3b proofs passed the recorded-floor ratchet
+from `6cd799d` with no exception: proven rose from 4,285 of 5,248 lines to
+4,290 of 5,253 (81.65% to 81.67%), tested (251) and unverified (712) unchanged.
+Functional lines rose from 894 to 1,059 (functional, own code only: 165 to
+167). The spec file stays reported as not shipped.
+
 ## Meaning and limits
 
 “Proven” here sums the tool's `proven` and `proven-extracted` runtime categories;
