@@ -344,3 +344,9 @@ pub fn decrypt_data(
         DuplexCipherState1(ae, x, y, kiv, n + 1, exp),
     ))
 }
+
+// Sealed with ChaCha20-Poly1305, bertie's only AEAD. A child module so that
+// the tests reach the private record functions.
+#[cfg(all(test, feature = "chacha20poly1305"))]
+#[path = "test_record_rejects.rs"]
+mod test_record_rejects;
