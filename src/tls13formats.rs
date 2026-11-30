@@ -12,6 +12,8 @@ use crate::{
 pub(crate) mod handshake_data;
 mod handshake_type;
 #[cfg(any(test, hax))]
+pub(crate) mod rfc8446_record_spec;
+#[cfg(any(test, hax))]
 pub(crate) mod rfc8446_spec;
 mod wire_types;
 

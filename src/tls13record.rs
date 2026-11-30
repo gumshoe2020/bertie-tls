@@ -395,3 +395,8 @@ pub fn decrypt_data(
 #[cfg(all(test, feature = "chacha20poly1305"))]
 #[path = "test_record_rejects.rs"]
 mod test_record_rejects;
+
+// The audit seals records with ChaCha20-Poly1305, bertie's only AEAD.
+#[cfg(all(test, feature = "chacha20poly1305"))]
+#[path = "test_rfc8446_record_audit.rs"]
+mod test_rfc8446_record_audit;
