@@ -175,9 +175,16 @@ fn builders_reproduce_rfc8448_messages() {
     );
 }
 
+/// RFC 8448's client offered record_size_limit (28); bertie's does not, so it
+/// must abort on 28 in EncryptedExtensions (RFC 8446 §4.2).
 #[test]
-fn rfc8448_encrypted_extensions_parses() {
-    assert!(bertie_ee(&hex(RFC8448_ENCRYPTED_EXTENSIONS)));
+fn rfc8448_encrypted_extensions_rejects_record_size_limit() {
+    assert!(!bertie_ee(&hex(RFC8448_ENCRYPTED_EXTENSIONS)));
+}
+
+#[test]
+fn rfc8448_encrypted_extensions_without_record_size_limit_parses() {
+    assert!(bertie_ee(&ee(&offered_ee_list())));
 }
 
 #[test]
@@ -272,6 +279,10 @@ ee_rejects!(
 ee_rejects!(
     ee_contains_supported_versions,
     ee(&concat(&[&offered_ee_list(), &extensions(&[(43, "0304")])]))
+);
+ee_rejects!(
+    ee_contains_record_size_limit,
+    ee(&extensions(&[(28, "4001")]))
 );
 
 // ---- Certificate (RFC 8446 §4.4.2) ----
