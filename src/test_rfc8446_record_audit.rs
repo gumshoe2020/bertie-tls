@@ -888,3 +888,23 @@ fn plaintext_sender_only_empty_handshake() {
     assert_eq!(spec_plaintext(&rec), Some((SH, vec![], 5)));
     assert_eq!(bertie_get(&rec), Ok(vec![]));
 }
+
+// ---- Deviations (each fails; NOTES.md, P4 audit table) ----
+
+/// RFC 8446:4504–4507,4563–4566: a TLSCiphertext.length over 2^14 + 256 is a
+/// record_overflow. The record authenticates (2^14 content, 240 padding).
+#[test]
+fn deviation_receiver_ciphertext_over_the_limit() {
+    big_stack(|| {
+        let kiv = test_key_iv();
+        let big = vec![0xabu8; spec::MAX_PLAINTEXT];
+        let rec = protect(
+            &kiv,
+            7,
+            &inner(&big, SD, spec::MAX_CIPHERTEXT - 16 - big.len()),
+        );
+        assert_eq!(rec.len(), 5 + spec::MAX_CIPHERTEXT + 1);
+        assert_eq!(spec_receive(&kiv, 7, &rec), None, "spec accepts");
+        assert_eq!(bertie_receive(&kiv, 7, &rec), None, "bertie accepts");
+    });
+}
