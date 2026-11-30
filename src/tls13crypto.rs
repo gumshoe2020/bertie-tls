@@ -714,10 +714,35 @@ impl Algorithms {
     }
 
     /// Returns the signature id for the given algorithm when it is supported, or a
-    ///  [`TLSError`] otherwise.
+    ///  [`TLSError`] otherwise: rsa_pss_rsae_sha256 (0x0804) or
+    /// ecdsa_secp256r1_sha256 (0x0403), RFC 8446 §4.2.3.
+    #[cfg_attr(
+        hax,
+        hax_lib::fstar::before(
+            r#"
+/// The two-byte array literals the scheme codes are built from.
+let lemma_scheme_bytes (x y: u8)
+  : Lemma (Seq.length (Seq.seq_of_list [x; y]) == 2 /\
+           Seq.index (Seq.seq_of_list [x; y]) 0 == x /\
+           Seq.index (Seq.seq_of_list [x; y]) 1 == y)
+    [SMTPat (Seq.seq_of_list [x; y])]
+  = assert_norm (List.Tot.length [x; y] == 2);
+    FStar.Seq.Properties.lemma_seq_of_list_index [x; y] 0;
+    FStar.Seq.Properties.lemma_seq_of_list_index [x; y] 1;
+    assert_norm (List.Tot.index [x; y] 1 == y)
+"#
+        )
+    )]
     #[hax_lib::ensures(|result| match result {
-        Ok(b) => b.len() == 2,
-        Err(_) => true})]
+        Ok(b) => (b.len() == 2).to_prop().and(fstar!(
+            "let r = b.Bertie_tls.Tls13utils.Byte_types._0._0 in
+             match self.Bertie_tls.Tls13crypto.Algorithm_types.f_signature with
+             | Bertie_tls.Tls13crypto.Algorithm_types.SignatureScheme_RsaPssRsaSha256 ->
+               v (Seq.index r 0) == 8 /\\ v (Seq.index r 1) == 4
+             | Bertie_tls.Tls13crypto.Algorithm_types.SignatureScheme_EcdsaSecp256r1Sha256 ->
+               v (Seq.index r 0) == 4 /\\ v (Seq.index r 1) == 3
+             | _ -> False")),
+        Err(_) => true.to_prop()})]
     pub(crate) fn signature_algorithm(&self) -> Result<Bytes, TLSError> {
         match self.signature() {
             SignatureScheme::RsaPssRsaSha256 => Ok(Bytes::from_slice(&[0x08, 0x04])),

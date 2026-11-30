@@ -840,6 +840,177 @@ pub(crate) fn certificate_must_reject(c: &Certificate) -> bool {
 /// Sender grammar: the server's certificate_request_context is empty
 /// (RFC 8446:3592–3594), the list is non-empty (3649), and each extension
 /// block has one extension per type (2083–2084).
+#[cfg_attr(hax, hax_lib::fstar::after(r#"
+// P3b proof lemmas about the readers (F* only; no executable code). The M2
+// contracts in src/tls13formats.rs use them instead of unfolding the readers.
+
+let lemma_uint24_header (m: t_Slice u8)
+  : Lemma (requires Seq.length m >= 4)
+          (ensures v (uint24 (Seq.slice m 1 (Seq.length m))) ==
+                   65536 * v (Seq.index m 1) + 256 * v (Seq.index m 2) + v (Seq.index m 3))
+  = assert (Seq.index (Seq.slice m 1 (Seq.length m)) 0 == Seq.index m 1);
+    assert (Seq.index (Seq.slice m 1 (Seq.length m)) 1 == Seq.index m 2);
+    assert (Seq.index (Seq.slice m 1 (Seq.length m)) 2 == Seq.index m 3)
+
+/// The body of a message whose header has type `t` (RFC 8446:1364–1384).
+let lemma_handshake_body (m: t_Slice u8) (t: u8)
+  : Lemma (requires header m (v t))
+          (ensures handshake_body m t == Core_models.Option.Option_Some (body m))
+  = lemma_uint24_header m
+
+/// `read_encrypted_extensions` on a header and an exact extensions vector of
+/// envelopes.
+let lemma_read_encrypted_extensions (m: t_Slice u8)
+  : Lemma (requires header m 8 /\ exact_vector16 (body m) /\
+                    envelopes_valid (Seq.slice (body m) 2 (Seq.length (body m))))
+          (ensures (match read_encrypted_extensions m with
+                    | Core_models.Option.Option_Some e ->
+                      vec e.f_extensions == Seq.slice (body m) 2 (Seq.length (body m))
+                    | _ -> False))
+  = lemma_handshake_body m v_ENCRYPTED_EXTENSIONS
+
+/// The first entry's cert_data, for a list whose first uint24 fits.
+let lemma_first_cert_data (e: t_Slice u8)
+  : Lemma (requires Seq.length e >= 3 /\
+                    65536 * v (Seq.index e 0) + 256 * v (Seq.index e 1) + v (Seq.index e 2) <=
+                      Seq.length e - 3)
+          (ensures first_cert_data e ==
+                   Core_models.Option.Option_Some
+                     (Seq.slice e 3 (3 + 65536 * v (Seq.index e 0) + 256 * v (Seq.index e 1) +
+                                       v (Seq.index e 2))))
+  = ()
+
+/// `read_certificate` on a header, a `c`-byte request context and a
+/// certificate_list of exactly its uint24 length whose entries read.
+#push-options "--z3rlimit 40"
+let lemma_read_certificate (m: t_Slice u8) (c: nat)
+  : Lemma (requires header m 11 /\
+                    (let b = body m in
+                     Seq.length b >= 4 + c /\ v (Seq.index b 0) == c /\
+                     65536 * v (Seq.index b (1 + c)) + 256 * v (Seq.index b (2 + c)) +
+                       v (Seq.index b (3 + c)) == Seq.length b - 4 - c /\
+                     every_entry EntryRule_Envelopes (Seq.slice b (4 + c) (Seq.length b))))
+          (ensures (let b = body m in
+                    match read_certificate m with
+                    | Core_models.Option.Option_Some x ->
+                      vec x.f_request_context == Seq.slice b 1 (1 + c) /\
+                      vec x.f_entries == Seq.slice b (4 + c) (Seq.length b)
+                    | _ -> False))
+  = lemma_handshake_body m v_CERTIFICATE;
+    let b = body m in
+    let list = Seq.slice b (1 + c) (Seq.length b) in
+    assert (Seq.index list 0 == Seq.index b (1 + c));
+    assert (Seq.index list 1 == Seq.index b (2 + c));
+    assert (Seq.index list 2 == Seq.index b (3 + c));
+    Seq.slice_slice b (1 + c) (Seq.length b) 3 (Seq.length list)
+#pop-options
+
+/// A Certificate whose entries read and carry no illegal extension, with a
+/// first entry of `n` bytes of cert_data: no receiver rule rejects it, and
+/// the first cert_data is at offset `7 + c` of the body.
+#push-options "--z3rlimit 60"
+let lemma_certificate_read_sound (m: t_Slice u8) (c: nat)
+  : Lemma
+    (requires
+      header m 11 /\
+      (let b = body m in
+       Seq.length b >= 4 + c /\ v (Seq.index b 0) == c /\
+       65536 * v (Seq.index b (1 + c)) + 256 * v (Seq.index b (2 + c)) + v (Seq.index b (3 + c)) ==
+         Seq.length b - 4 - c /\
+       (let e = Seq.slice b (4 + c) (Seq.length b) in
+        every_entry EntryRule_Envelopes e /\ every_entry EntryRule_Legal e /\
+        Seq.length e >= 3 /\
+        65536 * v (Seq.index e 0) + 256 * v (Seq.index e 1) + v (Seq.index e 2) <= Seq.length e - 3)))
+    (ensures
+      (let b = body m in
+       let e = Seq.slice b (4 + c) (Seq.length b) in
+       let n = 65536 * v (Seq.index e 0) + 256 * v (Seq.index e 1) + v (Seq.index e 2) in
+       match read_certificate m with
+       | Core_models.Option.Option_Some x ->
+         ~(certificate_must_reject x) /\
+         first_cert_data (vec x.f_entries) ==
+           Core_models.Option.Option_Some (Seq.slice b (7 + c) (7 + c + n))
+       | _ -> False))
+  = let b = body m in
+    let e = Seq.slice b (4 + c) (Seq.length b) in
+    let n = 65536 * v (Seq.index e 0) + 256 * v (Seq.index e 1) + v (Seq.index e 2) in
+    Seq.slice_slice b (4 + c) (Seq.length b) 3 (3 + n);
+    lemma_first_cert_data e;
+    lemma_read_certificate m c
+#pop-options
+
+/// `read_certificate_verify` on a header and a body of an algorithm and an
+/// exact signature vector.
+let lemma_read_certificate_verify (m: t_Slice u8)
+  : Lemma (requires header m 15 /\
+                    (let b = body m in
+                     Seq.length b >= 4 /\
+                     256 * v (Seq.index b 2) + v (Seq.index b 3) == Seq.length b - 4))
+          (ensures (let b = body m in
+                    match read_certificate_verify m with
+                    | Core_models.Option.Option_Some x ->
+                      x.f_algorithm == uint16 b /\
+                      v x.f_algorithm == 256 * v (Seq.index b 0) + v (Seq.index b 1) /\
+                      vec x.f_signature == Seq.slice b 4 (Seq.length b)
+                    | _ -> False))
+  = lemma_handshake_body m v_CERTIFICATE_VERIFY;
+    let b = body m in
+    let s = Seq.slice b 2 (Seq.length b) in
+    assert (Seq.index s 0 == Seq.index b 2 /\ Seq.index s 1 == Seq.index b 3)
+
+/// `read_finished` on any message with a Finished header.
+let lemma_read_finished (m: t_Slice u8)
+  : Lemma (requires header m 20)
+          (ensures (match read_finished m with
+                    | Core_models.Option.Option_Some x -> vec x.f_verify_data == body m
+                    | _ -> False))
+  = lemma_handshake_body m v_FINISHED
+
+#push-options "--fuel 1"
+/// One Extension envelope at the start of `l`, then `rest`.
+let lemma_envelopes_step (t: u8) (l: t_Slice u8)
+  : Lemma (requires Seq.length l >= 4 /\
+                    256 * v (Seq.index l 2) + v (Seq.index l 3) <= Seq.length l - 4)
+          (ensures (let n = 256 * v (Seq.index l 2) + v (Seq.index l 3) in
+                    let rest = Seq.slice l (4 + n) (Seq.length l) in
+                    (envelopes_valid l <==> envelopes_valid rest) /\
+                    (has_illegal_extension t l <==>
+                       (recognized_but_not_allowed t (uint16 l) \/ has_illegal_extension t rest))))
+  = let s = Seq.slice l 2 (Seq.length l) in
+    assert (Seq.index s 0 == Seq.index l 2 /\ Seq.index s 1 == Seq.index l 3)
+
+/// An empty extension block reads, has no illegal and no repeated type.
+let lemma_empty_envelopes (t: u8) (l: t_Slice u8)
+  : Lemma (requires Seq.length l == 0)
+          (ensures envelopes_valid l /\ ~(has_illegal_extension t l) /\ unique_extension_types l)
+  = ()
+
+/// One CertificateEntry with `n` > 0 bytes of cert_data and an empty
+/// extension block at the start of `e`, then the rest of the list.
+#push-options "--z3rlimit 40"
+let lemma_every_entry_step (r: t_EntryRule) (e: t_Slice u8)
+  : Lemma (requires Seq.length e >= 5 /\
+                    (let n = 65536 * v (Seq.index e 0) + 256 * v (Seq.index e 1) + v (Seq.index e 2) in
+                     n > 0 /\ 5 + n <= Seq.length e /\
+                     v (Seq.index e (3 + n)) == 0 /\ v (Seq.index e (4 + n)) == 0))
+          (ensures (let n = 65536 * v (Seq.index e 0) + 256 * v (Seq.index e 1) + v (Seq.index e 2) in
+                    every_entry r e <==> every_entry r (Seq.slice e (5 + n) (Seq.length e))))
+  = let n = 65536 * v (Seq.index e 0) + 256 * v (Seq.index e 1) + v (Seq.index e 2) in
+    let rest = Seq.slice e (3 + n) (Seq.length e) in
+    assert (Seq.index rest 0 == Seq.index e (3 + n) /\ Seq.index rest 1 == Seq.index e (4 + n));
+    Seq.slice_slice e (3 + n) (Seq.length e) 2 (Seq.length rest);
+    let blk = Seq.slice rest 2 (2 + v (uint16 rest)) in
+    assert (Seq.length blk == 0);
+    lemma_empty_envelopes v_CERTIFICATE blk
+#pop-options
+
+/// The empty certificate_list: every entry satisfies any rule.
+let lemma_every_entry_empty (r: t_EntryRule) (e: t_Slice u8)
+  : Lemma (requires Seq.length e == 0) (ensures every_entry r e)
+  = ()
+#pop-options
+
+"#))]
 pub(crate) fn certificate_well_formed(c: &Certificate) -> bool {
     !certificate_must_reject(c)
         && c.request_context.is_empty()

@@ -584,7 +584,12 @@ let labels_are_rfc (n:Names.t_TLSnames) (r:bool) : Lemma
          (Rfc.derive_secret_hash h1.f_alg key label args)
      | _ -> True)
   | _ -> True)"#))]
-#[hax_lib::fstar::options("--z3rlimit 400 --split_queries always")]
+// The postcondition query (split query 20) is sensitive to unrelated context:
+// it used 244 of 400 with the Tls13formats interface of 6cd799d and exceeded
+// 400 once P3b added the EncryptedExtensions..Finished contracts to that
+// interface (this module imports it for LABEL_TLS13). Measured 447 at 1000;
+// the limit keeps the peak under half (P3b M2).
+#[hax_lib::fstar::options("--z3rlimit 1000 --split_queries always")]
 pub fn XPD(
     ks: &mut TLSkeyscheduler,
     n: TLSnames,

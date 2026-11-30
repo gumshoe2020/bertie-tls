@@ -46,6 +46,14 @@ val lemma_hello_type_values (x: t_HandshakeType)
   : Lemma ((x == HandshakeType_ClientHello ==> v (t_HandshakeType_cast_to_repr x) == 1) /\
            (x == HandshakeType_ServerHello ==> v (t_HandshakeType_cast_to_repr x) == 2))
     [SMTPat (t_HandshakeType_cast_to_repr x)]
+
+/// The wire values of the server authentication messages (RFC 8446:1356–1360).
+val lemma_auth_type_values (x: t_HandshakeType)
+  : Lemma ((x == HandshakeType_EncryptedExtensions ==> v (t_HandshakeType_cast_to_repr x) == 8) /\
+           (x == HandshakeType_Certificate ==> v (t_HandshakeType_cast_to_repr x) == 11) /\
+           (x == HandshakeType_CertificateVerify ==> v (t_HandshakeType_cast_to_repr x) == 15) /\
+           (x == HandshakeType_Finished ==> v (t_HandshakeType_cast_to_repr x) == 20))
+    [SMTPat (t_HandshakeType_cast_to_repr x)]
 "#
     )
 )]
@@ -54,6 +62,8 @@ val lemma_hello_type_values (x: t_HandshakeType)
     hax_lib::fstar::before(
         r#"
 let lemma_hello_type_values (x: t_HandshakeType) = ()
+
+let lemma_auth_type_values (x: t_HandshakeType) = ()
 "#
     )
 )]
