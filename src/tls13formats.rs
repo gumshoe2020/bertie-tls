@@ -2977,12 +2977,53 @@ pub(crate) fn parse_server_certificate(certificate: &HandshakeData) -> Result<By
     next = next + 1 + creqlen;
     check_length_encoding_u24(sc.raw_slice(next..sc.len()))?;
     next += 3;
+    check_certificate_entries(sc.raw_slice(next..sc.len()))?;
     let crtlen = length_u24_encoded(sc.raw_slice(next..sc.len()))?;
     next += 3;
     let crt = sc.slice_range(next..next + crtlen);
-    next += crtlen;
-    let _extlen = length_u16_encoded(&sc[next..sc.len()])?;
     Ok(crt)
+}
+
+/// Check every CertificateEntry in the certificate_list `b` (RFC 8446 §4.4.2).
+#[hax_lib::decreases(b.len().to_int())]
+fn check_certificate_entries(b: &[U8]) -> Result<(), TLSError> {
+    if b.is_empty() {
+        Ok(())
+    } else {
+        let len = check_certificate_entry(b)?;
+        check_certificate_entries(&b[len..b.len()])
+    }
+}
+
+/// Check the CertificateEntry at the start of `b` and return its length:
+/// `opaque cert_data<1..2^24-1>` and an extensions block.
+#[hax_lib::ensures(|result| match result {
+    Result::Ok(len) => len >= 6 && len <= b.len(),
+    _ => true })]
+fn check_certificate_entry(b: &[U8]) -> Result<usize, TLSError> {
+    let len = length_u24_encoded(b)?;
+    if len == 0 {
+        Err(parse_failed())
+    } else {
+        let extlen = length_u16_encoded(&b[3 + len..b.len()])?;
+        check_certificate_entry_extensions(&b[5 + len..5 + len + extlen])?;
+        Ok(5 + len + extlen)
+    }
+}
+
+/// Check a CertificateEntry's extensions `b`. A server may only answer
+/// status_request and signed_certificate_timestamp here (RFC 8446 §4.2), and
+/// bertie's ClientHello offers neither, so the block must be empty. A first
+/// envelope that does not fit is a grammar error; any other is rejected.
+fn check_certificate_entry_extensions(b: &[U8]) -> Result<(), TLSError> {
+    if b.is_empty() {
+        Ok(())
+    } else if b.len() < 4 {
+        Err(parse_failed())
+    } else {
+        length_u16_encoded(&b[2..b.len()])?;
+        illegal_server_extension()
+    }
 }
 
 #[hax_lib::ensures(|result| match result {
