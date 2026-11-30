@@ -114,6 +114,13 @@ const encrypted_extensions: &str = "08 00 00 24 00 22 00 0a 00 14 00
 12 00 1d 00 17 00 18 00 19 01 00 01 01 01 02 01 03 01 04 00 1c
 00 02 40 01 00 00 00 00";
 
+/// The RFC 8448 §3 EncryptedExtensions without record_size_limit (28), which
+/// bertie's ClientHello does not offer (RFC 8446 §4.2): supported_groups and
+/// an empty server_name.
+const encrypted_extensions_offered: &str = "08 00 00 1e 00 1c 00 0a 00 14 00
+12 00 1d 00 17 00 18 00 19 01 00 01 01 01 02 01 03 01 04 00 00
+00 00";
+
 const server_certificate: &str = "0b 00 01 b9 00 00 01 b5 00 01 b0 30 82
 01 ac 30 82 01 15 a0 03 02 01 02 02 01 02 30 0d 06 09 2a 86 48
 86 f7 0d 01 01 0b 05 00 30 0e 31 0c 30 0a 06 03 55 04 03 13 03
@@ -399,7 +406,7 @@ fn test_parse_server_hello_roundtrip() {
 
 #[test]
 fn test_parse_encrypted_extensions() {
-    let ee = HandshakeData::from(Bytes::from_hex(encrypted_extensions));
+    let ee = HandshakeData::from(Bytes::from_hex(encrypted_extensions_offered));
     let res = parse_encrypted_extensions(&TLS_AES_128_GCM_SHA256_X25519_RSA, &ee);
     let b = res.is_ok();
     match res {

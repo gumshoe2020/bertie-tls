@@ -2910,7 +2910,49 @@ pub(crate) fn parse_encrypted_extensions(
         1,
     )?;
     let extensions = encrypted_extension_bytes.raw_slice(1..encrypted_extension_bytes.len());
-    check_length_encoding_u24(extensions)
+    check_length_encoding_u24(extensions)?;
+    let list = &extensions[3..extensions.len()];
+    check_length_encoding_u16_slice(list)?;
+    check_encrypted_extensions(&list[2..list.len()])
+}
+
+/// Check every extension in the EncryptedExtensions list `b` (RFC 8446 §4.3.1).
+#[hax_lib::decreases(b.len().to_int())]
+fn check_encrypted_extensions(b: &[U8]) -> Result<(), TLSError> {
+    if b.is_empty() {
+        Ok(())
+    } else {
+        let len = check_encrypted_extension(b)?;
+        check_encrypted_extensions(&b[len..b.len()])
+    }
+}
+
+/// Check the extension at the start of `b` and return its length. Of the
+/// extensions bertie's ClientHello offers, RFC 8446 §4.2 allows only
+/// server_name (empty, RFC 6066 §3) and supported_groups in EncryptedExtensions.
+/// Every other type is forbidden there or was not offered.
+#[hax_lib::ensures(|result| match result {
+    Result::Ok(len) => len >= 4 && len <= b.len(),
+    _ => true })]
+fn check_encrypted_extension(b: &[U8]) -> Result<usize, TLSError> {
+    if b.len() < 4 {
+        Err(parse_failed())
+    } else {
+        let len = length_u16_encoded(&b[2..b.len()])?;
+        match (u8_value(b[0]) as u8, u8_value(b[1]) as u8) {
+            (0, 0) => check(len == 0)?,
+            (0, 0x0a) => check_named_group_list(&b[4..4 + len])?,
+            _ => illegal_server_extension()?,
+        }
+        Ok(4 + len)
+    }
+}
+
+/// Check that `b` is a NamedGroupList: `NamedGroup named_group_list<2..2^16-1>`.
+#[allow(clippy::manual_is_multiple_of)]
+fn check_named_group_list(b: &[U8]) -> Result<(), TLSError> {
+    check_length_encoding_u16_slice(b)?;
+    check(b.len() > 2 && b.len() % 2 == 0)
 }
 
 #[hax_lib::proverif::replace("")]
@@ -2926,6 +2968,8 @@ pub(crate) fn server_certificate(
     _algs: &Algorithms,
     cert: &Bytes,
 ) -> Result<HandshakeData, TLSError> {
+    // RFC 8446 §4.4.2: opaque cert_data<1..2^24-1>.
+    check(cert.len() > 0)?;
     let cert_request = encode_length_u8(&[])?;
     let encoded_cert = encode_length_u24(cert)?;
     let ext = encode_length_u16(Bytes::new())?;
@@ -2977,12 +3021,53 @@ pub(crate) fn parse_server_certificate(certificate: &HandshakeData) -> Result<By
     next = next + 1 + creqlen;
     check_length_encoding_u24(sc.raw_slice(next..sc.len()))?;
     next += 3;
+    check_certificate_entries(sc.raw_slice(next..sc.len()))?;
     let crtlen = length_u24_encoded(sc.raw_slice(next..sc.len()))?;
     next += 3;
     let crt = sc.slice_range(next..next + crtlen);
-    next += crtlen;
-    let _extlen = length_u16_encoded(&sc[next..sc.len()])?;
     Ok(crt)
+}
+
+/// Check every CertificateEntry in the certificate_list `b` (RFC 8446 §4.4.2).
+#[hax_lib::decreases(b.len().to_int())]
+fn check_certificate_entries(b: &[U8]) -> Result<(), TLSError> {
+    if b.is_empty() {
+        Ok(())
+    } else {
+        let len = check_certificate_entry(b)?;
+        check_certificate_entries(&b[len..b.len()])
+    }
+}
+
+/// Check the CertificateEntry at the start of `b` and return its length:
+/// `opaque cert_data<1..2^24-1>` and an extensions block.
+#[hax_lib::ensures(|result| match result {
+    Result::Ok(len) => len >= 6 && len <= b.len(),
+    _ => true })]
+fn check_certificate_entry(b: &[U8]) -> Result<usize, TLSError> {
+    let len = length_u24_encoded(b)?;
+    if len == 0 {
+        Err(parse_failed())
+    } else {
+        let extlen = length_u16_encoded(&b[3 + len..b.len()])?;
+        check_certificate_entry_extensions(&b[5 + len..5 + len + extlen])?;
+        Ok(5 + len + extlen)
+    }
+}
+
+/// Check a CertificateEntry's extensions `b`. A server may only answer
+/// status_request and signed_certificate_timestamp here (RFC 8446 §4.2), and
+/// bertie's ClientHello offers neither, so the block must be empty. A first
+/// envelope that does not fit is a grammar error; any other is rejected.
+fn check_certificate_entry_extensions(b: &[U8]) -> Result<(), TLSError> {
+    if b.is_empty() {
+        Ok(())
+    } else if b.len() < 4 {
+        Err(parse_failed())
+    } else {
+        length_u16_encoded(&b[2..b.len()])?;
+        illegal_server_extension()
+    }
 }
 
 #[hax_lib::ensures(|result| match result {

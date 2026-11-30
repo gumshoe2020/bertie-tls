@@ -63,6 +63,8 @@ pub use tls13formats::{
 };
 
 #[cfg(all(test, feature = "std"))]
+mod test_auth_rejects;
+#[cfg(all(test, feature = "std"))]
 mod test_hello_rejects;
 #[cfg(all(test, feature = "std"))]
 mod test_rfc8446_hello_audit;
