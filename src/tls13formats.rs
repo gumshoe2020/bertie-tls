@@ -3661,8 +3661,13 @@ pub(crate) fn parse_finished(finished: &HandshakeData) -> Result<Bytes, TLSError
 
 /* Record Layer Serialization and Parsing */
 
+#[hax_lib::attributes]
 impl ContentType {
     /// Get the [`ContentType`] from the `u8` representation.
+    #[hax_lib::ensures(|result| match result {
+        Result::Ok(ct) => fstar!("Bertie_tls.Tls13formats.Wire_types.t_ContentType_cast_to_repr ct == t"),
+        _ => true.to_prop()
+    })]
     pub fn try_from_u8(t: u8) -> Result<Self, TLSError> {
         match t {
             20 => Ok(ContentType::ChangeCipherSpec),
@@ -3674,9 +3679,42 @@ impl ContentType {
     }
 }
 
+#[cfg_attr(
+    hax,
+    hax_lib::fstar::before(
+        interface,
+        r#"
+// P4: the plaintext record functions against the RFC 8446 §5.1 spec in
+// src/tls13formats/rfc8446_record_spec.rs (extracted, test/hax only).
+module RSpec = Bertie_tls.Tls13formats.Rfc8446_record_spec
+
+/// `r` is exactly one well-formed handshake TLSPlaintext (RFC 8446:4384–4405)
+/// carrying `fragment`. Opaque to the solver; `reveal_opaque` to use it.
+[@@ "opaque_to_smt"]
+let handshake_record_written (fragment r: t_Slice u8) : prop =
+  match RSpec.read_plaintext r with
+  | Core_models.Option.Option_Some (p, n) ->
+    v n == Seq.length r /\ p.RSpec.f_content_type == RSpec.v_HANDSHAKE /\
+    RSpec.vec p.RSpec.f_fragment == fragment /\ RSpec.plaintext_well_formed p == true
+  | _ -> False
+
+/// The spec reads a handshake TLSPlaintext at the start of `r` that no
+/// receiver rule rejects (RFC 8446:4320–4322,4402–4405), with `fragment`,
+/// consuming `n` bytes. Opaque to the solver; `reveal_opaque` to use it.
+[@@ "opaque_to_smt"]
+let handshake_record_read (r: t_Slice u8) (fragment: t_Slice u8) (n: usize) : prop =
+  match RSpec.read_plaintext r with
+  | Core_models.Option.Option_Some (p, m) ->
+    m == n /\ RSpec.plaintext_must_reject p == false /\
+    p.RSpec.f_content_type == RSpec.v_HANDSHAKE /\ RSpec.vec p.RSpec.f_fragment == fragment
+  | _ -> False
+"#
+    )
+)]
 #[hax_lib::ensures(|result| match result {
-                            Result::Ok(d) => (p.0.len() < 65536 && d.len() == 5 + p.0.len()),
-                            _ => true})]
+                            Result::Ok(d) => (p.0.len() < 65536 && d.len() == 5 + p.0.len()).to_prop().and(fstar!(
+                                "handshake_record_written (Bertie_tls.Tls13formats.Handshake_data.hraw p) (raw d)")),
+                            _ => true.to_prop()})]
 pub(crate) fn handshake_record(p: HandshakeData) -> Result<Bytes, TLSError> {
     // RFC 8446:4350–4351. bertie does not fragment handshake messages, so a
     // message over the record limit is an error.
@@ -3684,10 +3722,29 @@ pub(crate) fn handshake_record(p: HandshakeData) -> Result<Bytes, TLSError> {
     check_plaintext_length(p.0.len())?;
     let ty = bytes1(ContentType::Handshake as u8);
     let ver = bytes2(3, 3);
-    Ok(ty.concat(ver).concat(encode_length_u16(p.0)?))
+    let fragment = encode_length_u16(p.0)?;
+    let record = ty.concat(ver).concat(fragment);
+    #[cfg(hax)]
+    hax_lib::fstar!(
+        "let r = raw record in
+         assert (Seq.index r 0 == Seq.index (raw ty) 0);
+         assert (Seq.index r 1 == mk_u8 3 /\\ Seq.index r 2 == mk_u8 3);
+         assert (Seq.index r 3 == Seq.index (raw fragment) 0);
+         assert (Seq.index r 4 == Seq.index (raw fragment) 1);
+         assert (Seq.equal (Seq.slice r 5 (Seq.length r))
+                           (Seq.slice (raw fragment) 2 (Seq.length (raw fragment))));
+         RSpec.lemma_read_plaintext r;
+         reveal_opaque (`%handshake_record_written)
+           (handshake_record_written (Bertie_tls.Tls13formats.Handshake_data.hraw p) r)"
+    );
+    Ok(record)
 }
 
 /// RFC 8446:4402–4405: TLSPlaintext.length must not exceed 2^14.
+#[hax_lib::ensures(|result| match result {
+    Result::Ok(()) => len <= 16384,
+    _ => true
+})]
 fn check_plaintext_length(len: usize) -> Result<(), TLSError> {
     if len <= 16384 {
         Ok(())
@@ -3696,14 +3753,20 @@ fn check_plaintext_length(len: usize) -> Result<(), TLSError> {
     }
 }
 
+#[hax_lib::ensures(|result| result.is_err())]
 fn protocol_version_alert() -> Result<(), TLSError> {
     Result::<(), TLSError>::Err(PROTOCOL_VERSION_ALERT)
 }
 
+#[hax_lib::ensures(|result| result.is_err())]
 fn application_data_instead_of_handshake() -> Result<(), TLSError> {
     Result::<(), TLSError>::Err(APPLICATION_DATA_INSTEAD_OF_HANDSHAKE)
 }
 
+#[hax_lib::ensures(|result| match result {
+    Result::Ok((hd, n)) => fstar!("handshake_record_read (raw p) (Bertie_tls.Tls13formats.Handshake_data.hraw hd) n"),
+    _ => true.to_prop()
+})]
 pub(crate) fn check_handshake_record(p: &Bytes) -> Result<(HandshakeData, usize), TLSError> {
     if p.len() < 5 {
         Err(parse_failed())
@@ -3720,10 +3783,22 @@ pub(crate) fn check_handshake_record(p: &Bytes) -> Result<(HandshakeData, usize)
         };
         let len = length_u16_encoded(&p[3..p.len()])?;
         check_plaintext_length(len)?;
-        Ok((HandshakeData(p.slice_range(5..5 + len)), 5 + len))
+        let consumed = 5 + len;
+        let fragment = p.slice_range(5..consumed);
+        #[cfg(hax)]
+        hax_lib::fstar!(
+            "RSpec.lemma_read_plaintext (raw p);
+             reveal_opaque (`%handshake_record_read)
+               (handshake_record_read (raw p) (raw fragment) consumed)"
+        );
+        Ok((HandshakeData(fragment), consumed))
     }
 }
 
+#[hax_lib::ensures(|result| match result {
+    Result::Ok(hd) => fstar!("handshake_record_read (raw p) (Bertie_tls.Tls13formats.Handshake_data.hraw hd) (Bertie_tls.Tls13utils.impl_17__len p)"),
+    _ => true.to_prop()
+})]
 pub(crate) fn get_handshake_record(p: &Bytes) -> Result<HandshakeData, TLSError> {
     let (hd, len) = check_handshake_record(p)?;
     if len == p.len() {

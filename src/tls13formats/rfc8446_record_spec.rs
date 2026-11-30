@@ -172,6 +172,107 @@ pub(crate) struct InnerPlaintext {
     pub(crate) padding: usize,
 }
 
+// Proof lemmas about the readers (F* only; no executable code), for the P4
+// contracts in src/tls13record.rs and src/tls13formats.rs.
+#[cfg_attr(
+    hax,
+    hax_lib::fstar::after(
+        r#"
+/// The bytes of a `Vec<u8>` field.
+let vec (x: Alloc.Vec.t_Vec u8 Alloc.Alloc.t_Global) : t_Slice u8 = x._0
+
+let lemma_to_vec (s: t_Slice u8)
+  : Lemma (vec (Alloc.Slice.impl__to_vec #u8 s) == s)
+    [SMTPat (Alloc.Slice.impl__to_vec #u8 s)]
+  = Seq.append_empty_l s
+
+/// An encoded TLSInnerPlaintext (RFC 8446:4450–4454): content, type, `pad`
+/// zero bytes.
+let inner (content: t_Slice u8) (t: u8) (pad: nat{Seq.length content + 1 + pad <= max_usize})
+    : t_Slice u8 =
+  Seq.append (Seq.append content (Seq.create 1 t)) (Seq.create pad (mk_u8 0))
+
+/// The backward scan counts exactly the zeros appended after a non-zero byte.
+#push-options "--fuel 1 --ifuel 1 --z3rlimit 40"
+let rec lemma_padding_length_zeros (s: t_Slice u8) (k: nat)
+  : Lemma
+    (requires
+      Seq.length s > 0 /\ v (Seq.index s (Seq.length s - 1)) <> 0 /\
+      Seq.length s + k <= max_usize)
+    (ensures v (padding_length (Seq.append s (Seq.create k (mk_u8 0)))) == k)
+    (decreases k)
+  = let x = Seq.append s (Seq.create k (mk_u8 0)) in
+    if k = 0 then assert (Seq.equal x s)
+    else begin
+      let y = Seq.append s (Seq.create (k - 1) (mk_u8 0)) in
+      assert (Seq.equal (Seq.slice x 0 (Seq.length x - 1)) y);
+      lemma_padding_length_zeros s (k - 1)
+    end
+#pop-options
+
+/// `read_inner_plaintext` once the backward scan has found a type byte.
+#push-options "--z3rlimit 40"
+let lemma_read_inner_at (plain: t_Slice u8)
+  : Lemma (requires v (padding_length plain) < Seq.length plain)
+    (ensures
+      (let at = Seq.length plain - v (padding_length plain) - 1 in
+       match read_inner_plaintext plain with
+       | Core_models.Option.Option_Some p ->
+         vec p.f_content == Seq.slice plain 0 at /\ p.f_content_type == Seq.index plain at /\
+         p.f_padding == padding_length plain
+       | _ -> False))
+  = ()
+#pop-options
+
+/// `read_inner_plaintext` on content, a non-zero type and `pad` zeros.
+#push-options "--z3rlimit 40"
+let lemma_read_inner (content: t_Slice u8) (t: u8) (pad: nat)
+  : Lemma (requires v t <> 0 /\ Seq.length content + 1 + pad <= max_usize)
+    (ensures
+      (match read_inner_plaintext (inner content t pad) with
+       | Core_models.Option.Option_Some p ->
+         vec p.f_content == content /\ p.f_content_type == t /\ v p.f_padding == pad
+       | _ -> False))
+  = let s = Seq.append content (Seq.create 1 t) in
+    lemma_padding_length_zeros s pad;
+    let x = inner content t pad in
+    lemma_read_inner_at x;
+    assert (Seq.equal (Seq.slice x 0 (Seq.length content)) content)
+#pop-options
+
+/// `read_ciphertext` on a record whose length field matches.
+#push-options "--z3rlimit 40"
+let lemma_read_ciphertext (r: t_Slice u8)
+  : Lemma
+    (requires Seq.length r >= 5 /\ 256 * v (Seq.index r 3) + v (Seq.index r 4) == Seq.length r - 5)
+    (ensures
+      (match read_ciphertext r with
+       | Core_models.Option.Option_Some c ->
+         c.f_oopaque_type == Seq.index r 0 /\
+         v c.f_version == 256 * v (Seq.index r 1) + v (Seq.index r 2) /\
+         vec c.f_encrypted_record == Seq.slice r 5 (Seq.length r)
+       | _ -> False))
+  = ()
+#pop-options
+
+/// `read_plaintext` on bytes whose length field fits.
+#push-options "--z3rlimit 40"
+let lemma_read_plaintext (r: t_Slice u8)
+  : Lemma
+    (requires Seq.length r >= 5 /\ 256 * v (Seq.index r 3) + v (Seq.index r 4) <= Seq.length r - 5)
+    (ensures
+      (let len = 256 * v (Seq.index r 3) + v (Seq.index r 4) in
+       match read_plaintext r with
+       | Core_models.Option.Option_Some (p, n) ->
+         p.f_content_type == Seq.index r 0 /\
+         v p.f_version == 256 * v (Seq.index r 1) + v (Seq.index r 2) /\
+         vec p.f_fragment == Seq.slice r 5 (5 + len) /\ v n == 5 + len
+       | _ -> False))
+  = ()
+#pop-options
+"#
+    )
+)]
 /// The TLSInnerPlaintext of an AEAD plaintext: the last non-zero byte is the
 /// type, the zeros after it are padding, everything before it is content
 /// (RFC 8446:4655–4659). Without a non-zero byte there is no type, and the
