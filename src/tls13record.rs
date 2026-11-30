@@ -80,6 +80,36 @@ pub(crate) fn duplex_cipher_state1(
     DuplexCipherState1(ae, kiv1, c1, kiv2, c2, k)
 }
 
+// RFC 8446 record limits: TLSPlaintext.length (4402–4405), TLSInnerPlaintext
+// (4671–4673) and TLSCiphertext.length (4504–4507).
+const MAX_PLAINTEXT: usize = 16384;
+const MAX_INNER_PLAINTEXT: usize = MAX_PLAINTEXT + 1;
+const MAX_CIPHERTEXT: usize = MAX_PLAINTEXT + 256;
+
+/// [`check`] with the length error.
+#[hax_lib::ensures(|result| match result {
+                             Result::Ok(()) => b == true,
+                              _ => true
+                    })]
+fn check_record_length(b: bool) -> Result<(), TLSError> {
+    if b {
+        Ok(())
+    } else {
+        Err(PAYLOAD_TOO_LONG)
+    }
+}
+
+/// The record layer protects only handshake, alert and application_data
+/// (RFC 8446:4304–4306), and handshake and alert content is never empty
+/// (4634–4638). The one place both directions check the inner content type.
+fn check_protected_content(ct: ContentType, content_len: usize) -> Result<(), TLSError> {
+    match ct {
+        ContentType::ApplicationData => Ok(()),
+        ContentType::Handshake | ContentType::Alert => check(content_len > 0),
+        _ => Err(parse_failed()),
+    }
+}
+
 /// Derive the AEAD IV with counter `n`
 #[hax_lib::requires(iv.len()  >= 8)]
 fn derive_iv_ctr(iv: &AeadIV, n: u64) -> AeadIV {
@@ -143,7 +173,7 @@ fn decrypt_record_payload(
 ) -> Result<(ContentType, Bytes), TLSError> {
     check(kiv.iv.len() >= 8)?;
     let iv_ctr = derive_iv_ctr(&kiv.iv, n);
-    if ciphertext.len() <= 65541 && ciphertext.len() > 21 {
+    if ciphertext.len() <= 5 + MAX_CIPHERTEXT && ciphertext.len() > 21 {
         let clen = ciphertext.len() - 5;
         let clen_bytes = (clen as u16).to_be_bytes();
         let ad = [23, 3, 3, clen_bytes[0], clen_bytes[1]].into();
@@ -151,11 +181,14 @@ fn decrypt_record_payload(
 
         let cip = ciphertext.slice_range(5..ciphertext.len());
         let plain = aead_decrypt(&kiv.key, &iv_ctr, &cip, &ad)?;
+        // Before padlen, whose recursion depth is the padding length.
+        check_record_length(plain.len() <= MAX_INNER_PLAINTEXT)?;
 
         let padding = padlen(&plain, plain.len());
         check(padding < plain.len())?;
         let payload_len = plain.len() - padding - 1;
         let ct = ContentType::try_from_u8(plain[payload_len].declassify())?;
+        check_protected_content(ct, payload_len)?;
         let payload = plain.slice_range(0..payload_len);
         Ok((ct, payload))
     } else {
