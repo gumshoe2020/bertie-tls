@@ -192,19 +192,22 @@ pub(crate) fn read_inner_plaintext(plain: &[u8]) -> Option<InnerPlaintext> {
 /// Receiver rules for a decrypted record: a protected change_cipher_spec
 /// (RFC 8446:4304–4306) or an undefined type (4320–4322) is an
 /// unexpected_message, and so is a handshake or alert record with empty
-/// content (4634–4638).
+/// content (4634–4638). An encoded TLSInnerPlaintext over 2^14 + 1 bytes
+/// (content, type and padding; 4671–4673) is a record_overflow: the
+/// deprotected record is a TLSPlaintext whose limit binds the receiver
+/// (4402–4405, 4440–4442). This is the wider reading, chosen by Andrew on
+/// 2026-11-30 (NOTES.md, P4 run 2).
 pub(crate) fn inner_plaintext_must_reject(p: &InnerPlaintext) -> bool {
     p.content_type == CHANGE_CIPHER_SPEC
         || !defined_type(p.content_type)
         || (p.content.is_empty() && (p.content_type == HANDSHAKE || p.content_type == ALERT))
+        || p.content.len() >= MAX_INNER_PLAINTEXT
+        || p.padding > MAX_INNER_PLAINTEXT - 1 - p.content.len()
 }
 
-/// Sender rules: the encoded TLSInnerPlaintext is at most 2^14 + 1 bytes
-/// (RFC 8446:4671–4673; so the content is at most 2^14, 4402–4403,4463), and
-/// an alert record holds exactly one two-byte alert (4353–4356; Alert, 4800–4803).
+/// Sender rules: an alert record holds exactly one two-byte alert
+/// (RFC 8446:4353–4356; Alert, 4800–4803). The length limit is a receiver
+/// rule (`inner_plaintext_must_reject`).
 pub(crate) fn inner_plaintext_well_formed(p: &InnerPlaintext) -> bool {
-    !inner_plaintext_must_reject(p)
-        && p.content.len() < MAX_INNER_PLAINTEXT
-        && p.padding <= MAX_INNER_PLAINTEXT - 1 - p.content.len()
-        && (p.content_type != ALERT || p.content.len() == 2)
+    !inner_plaintext_must_reject(p) && (p.content_type != ALERT || p.content.len() == 2)
 }

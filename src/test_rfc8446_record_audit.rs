@@ -13,8 +13,9 @@
 //!
 //! Every audit record is a valid one with one minimal change, built with the
 //! test key so that the AEAD verifies whenever the change is not in the
-//! authenticated bytes. A failing test is a deviation recorded in NOTES.md,
-//! not something to weaken.
+//! authenticated bytes. A failing test is a deviation to record in NOTES.md,
+//! not something to weaken. The `deviation_*` tests are the run-1 deviations,
+//! closed by #114; they now check that spec and bertie agree.
 
 use std::{vec, vec::Vec};
 
@@ -698,23 +699,17 @@ fn receiver_accepts_at_the_limits() {
         let kiv = test_key_iv();
         let big = vec![0xabu8; spec::MAX_PLAINTEXT];
         let cases = [
-            // TLSCiphertext.length exactly 2^14 + 256 (RFC 8446:4504–4507).
-            (
-                inner(&big, SD, spec::MAX_CIPHERTEXT - 17 - big.len()),
-                SD,
-                big.clone(),
-            ),
-            // TLSInnerPlaintext exactly 2^14 + 1 (4671–4673).
+            // TLSInnerPlaintext exactly 2^14 + 1 (RFC 8446:4671–4673). With a
+            // 16-byte tag this is the largest record either accepts; a
+            // TLSCiphertext.length of 2^14 + 256 carries an inner plaintext
+            // over the limit (`receiver_inner_plaintext_over_the_limit`).
             (inner(&big, SD, 0), SD, big.clone()),
             // Zero-length application data, padded (4631–4633).
             (inner(&[], SD, 40), SD, vec![]),
             (inner(&[1, 0], SA, 0), SA, vec![1, 0]),
             (inner(&[7], SH, 2), SH, vec![7]),
         ];
-        assert_eq!(
-            protect(&kiv, 7, &cases[0].0).len(),
-            5 + spec::MAX_CIPHERTEXT
-        );
+        assert_eq!(cases[0].0.len(), spec::MAX_INNER_PLAINTEXT);
         for (plain, ty, content) in cases {
             let rec = protect(&kiv, 7, &plain);
             assert_eq!(spec_receive(&kiv, 7, &rec), Some((ty, content.clone())));
@@ -744,24 +739,29 @@ fn receiver_stricter_than_rfc() {
     }
 }
 
-/// Sender-only rules (RFC 8446:4671–4673): an inner plaintext over 2^14 + 1
-/// bytes, or content over 2^14, inside the ciphertext limit. No text tells
-/// the receiver to reject it (narrowest reading, NOTES.md). Both accept.
+/// RFC 8446:4671–4673 with 4402–4405: an encoded TLSInnerPlaintext over
+/// 2^14 + 1 bytes is a record_overflow on receipt (the wider reading, Andrew
+/// 2026-11-30; it was sender-only in P4 run 1). Each record authenticates
+/// and stays within the TLSCiphertext limit; both reject. The last case is a
+/// record of exactly TLSCiphertext.length 2^14 + 256 (inner 2^14 + 240).
 #[test]
-fn receiver_sender_only_inner_limit() {
+fn receiver_inner_plaintext_over_the_limit() {
     big_stack(|| {
         let kiv = test_key_iv();
         let big = vec![0xabu8; spec::MAX_PLAINTEXT];
         let over = vec![0xabu8; spec::MAX_PLAINTEXT + 1];
-        for (plain, content) in [
-            (inner(&big, SD, 1), big.clone()),
-            (inner(&over, SD, 0), over.clone()),
-        ] {
+        let at_ciphertext_limit = inner(&big, SD, spec::MAX_CIPHERTEXT - 17 - big.len());
+        assert_eq!(
+            protect(&kiv, 7, &at_ciphertext_limit).len(),
+            5 + spec::MAX_CIPHERTEXT
+        );
+        for plain in [inner(&big, SD, 1), inner(&over, SD, 0), at_ciphertext_limit] {
+            assert!(plain.len() > spec::MAX_INNER_PLAINTEXT);
             let rec = protect(&kiv, 7, &plain);
             let p = spec::read_inner_plaintext(&plain).unwrap();
-            assert!(!spec::inner_plaintext_well_formed(&p));
-            assert_eq!(spec_receive(&kiv, 7, &rec), Some((SD, content.clone())));
-            assert_eq!(bertie_receive(&kiv, 7, &rec), Some((SD, content)));
+            assert!(spec::inner_plaintext_must_reject(&p));
+            assert_eq!(spec_receive(&kiv, 7, &rec), None, "spec accepts");
+            assert_eq!(bertie_receive(&kiv, 7, &rec), None, "bertie accepts");
         }
     });
 }
@@ -889,7 +889,14 @@ fn plaintext_sender_only_empty_handshake() {
     assert_eq!(bertie_get(&rec), Ok(vec![]));
 }
 
-// ---- Deviations (each fails; NOTES.md, P4 audit table) ----
+// ---- Run-1 deviations, closed by #114 (a85902a) ----
+//
+// P4 run 1 recorded each case below as a deviation (NOTES.md, P4 audit
+// table): the spec rejected or called the record not well formed, bertie
+// accepted or wrote it. #114 fixed bertie; each test now checks that the spec
+// and bertie agree. The names are kept so the run-1 table still points here.
+// `src/test_record_rejects.rs` tests several of the same inputs for #114's
+// exact error codes; this file compares against the spec.
 
 /// RFC 8446:4504–4507,4563–4566: a TLSCiphertext.length over 2^14 + 256 is a
 /// record_overflow. The record authenticates (2^14 content, 240 padding).
