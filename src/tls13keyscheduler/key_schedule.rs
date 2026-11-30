@@ -3,12 +3,13 @@ pub use super::key_names::TLSnames;
 
 use crate::{
     tls13crypto::{hkdf_expand, hkdf_extract, hmac_tag, Digest, HashAlgorithm, Key},
-    tls13formats::*,
     tls13utils::*,
 };
 use std::vec::Vec;
 
 /* TLS 1.3 Key Schedule: See RFC 8446 Section 7 */
+
+pub const LABEL_TLS13: [u8; 6] = [116, 108, 115, 049, 051, 032];
 
 /// HKDF expand with a `label`.
 ///
@@ -584,12 +585,8 @@ let labels_are_rfc (n:Names.t_TLSnames) (r:bool) : Lemma
          (Rfc.derive_secret_hash h1.f_alg key label args)
      | _ -> True)
   | _ -> True)"#))]
-// The postcondition query (split query 20) is sensitive to unrelated context:
-// it used 244 of 400 with the Tls13formats interface of 6cd799d and exceeded
-// 400 once P3b added the EncryptedExtensions..Finished contracts to that
-// interface (this module imports it for LABEL_TLS13). Measured 447 at 1000;
-// the limit keeps the peak under half (P3b M2).
-#[hax_lib::fstar::options("--z3rlimit 1000 --split_queries always")]
+// Postcondition query 20 peaked at 214 (label move, 2026-11-30); 450 keeps a 2× margin.
+#[hax_lib::fstar::options("--z3rlimit 450 --split_queries always")]
 pub fn XPD(
     ks: &mut TLSkeyscheduler,
     n: TLSnames,
