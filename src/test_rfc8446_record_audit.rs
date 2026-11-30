@@ -938,3 +938,11 @@ fn deviation_receiver_empty_alert_content() {
     assert_eq!(spec_receive(&kiv, 7, &rec), None, "spec accepts");
     assert_eq!(bertie_receive(&kiv, 7, &rec), None, "bertie accepts");
 }
+
+/// RFC 8446:4402–4405: a TLSPlaintext.length over 2^14 is a record_overflow.
+#[test]
+fn deviation_receiver_plaintext_over_the_limit() {
+    let rec = plaintext(SH, 0x0303, &vec![0x5au8; spec::MAX_PLAINTEXT + 1]);
+    assert_eq!(spec_plaintext(&rec), None, "spec accepts");
+    assert!(bertie_check(&rec).is_err(), "bertie accepts");
+}
