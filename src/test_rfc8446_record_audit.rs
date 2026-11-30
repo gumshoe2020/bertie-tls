@@ -946,3 +946,23 @@ fn deviation_receiver_plaintext_over_the_limit() {
     assert_eq!(spec_plaintext(&rec), None, "spec accepts");
     assert!(bertie_check(&rec).is_err(), "bertie accepts");
 }
+
+/// RFC 8446:4671–4673: bertie's own TLSInnerPlaintext must not exceed
+/// 2^14 + 1 bytes. It checks the payload and the padding separately.
+#[test]
+fn deviation_sender_inner_plaintext_over_the_limit() {
+    big_stack(|| {
+        let kiv = test_key_iv();
+        for (n, pad) in [(spec::MAX_PLAINTEXT, 1), (1, spec::MAX_PLAINTEXT)] {
+            let content = vec![0x5au8; n];
+            if let Some(rec) = bertie_encrypt(ContentType::ApplicationData, &content, pad) {
+                let written = spec_written(&kiv, 7, &rec, &content, SD, pad);
+                assert!(
+                    written,
+                    "bertie writes {} bytes of inner plaintext",
+                    n + 1 + pad
+                );
+            }
+        }
+    });
+}
