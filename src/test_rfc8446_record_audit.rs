@@ -1002,3 +1002,14 @@ fn deviation_sender_empty_handshake_or_alert_content() {
         }
     }
 }
+
+/// RFC 8446:4304–4306: the receiver aborts on a protected change_cipher_spec,
+/// and well_formed includes every receiver rule (the P3 pattern); the
+/// change_cipher_spec record of D.4 is the unencrypted one (7823–7825,4296).
+#[test]
+fn deviation_sender_protected_change_cipher_spec() {
+    let kiv = test_key_iv();
+    if let Some(rec) = bertie_encrypt(ContentType::ChangeCipherSpec, &[1], 0) {
+        assert!(spec_written(&kiv, 7, &rec, &[1], SC, 0));
+    }
+}
