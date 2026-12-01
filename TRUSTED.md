@@ -27,8 +27,8 @@ No upstream proof was rerun.
 | `hkdf_expand_okm` | libcrux-hkdf 0.0.3 | Same evidence as hkdf_extract_prk. |
 | `chacha20poly1305_seal` | libcrux-chacha20poly1305 0.0.9 | HACL*-verified ChaCha20-Poly1305 implementation; README Verification section and src/impl_hacl.rs. The README excludes XChaCha wrappers, which this backend does not call. |
 | `chacha20poly1305_open` | libcrux-chacha20poly1305 0.0.9 | Same evidence as chacha20poly1305_seal. |
-| `ecdsa_p256_sha256_sign` | libcrux-ecdsa 0.0.3 | HACL*-verified implementation; README Verification section, src/lib.rs describes verified P-curve ECDSA. Randomness and our signature conversion remain trusted. |
-| `ecdsa_p256_sha256_verify` | libcrux-ecdsa 0.0.3 | Same upstream evidence as ecdsa_p256_sha256_sign. |
+| `ecdsa_p256_sha256_sign` | libcrux-ecdsa 0.0.10 | HACL*-verified implementation; README Verification section, src/lib.rs describes verified P-curve ECDSA. Randomness and our signature conversion remain trusted. |
+| `ecdsa_p256_sha256_verify` | libcrux-ecdsa 0.0.10 | Same upstream evidence as ecdsa_p256_sha256_sign. |
 | `ed25519_sign` | libcrux-ed25519 0.0.9 | HACL*-verified implementation; README Verification section and src/lib.rs generated hacl/impl_hacl modules. |
 | `ed25519_verify` | libcrux-ed25519 0.0.9 | Same evidence as ed25519_sign. |
 | `rsa_pss_sha256_sign` | libcrux-rsa 0.0.2 | HACL*-verified implementation; README Verification section and src/lib.rs hacl/impl_hacl exports. Our modulus slicing and fixed signature buffer remain trusted. |
@@ -48,10 +48,13 @@ not established here. Hybrid composition is not claimed verified.
 `src/tls13crypto/backend.rs::non_hax` is deliberately excluded from hax.
 Its four algorithm translators return libcrux-specific enums. `KemRng` forwards
 rand 0.9 CryptoRng to rand_core 0.10 TryCryptoRng through try_next_u32,
-try_next_u64 and try_fill_bytes (infallible, same caller RNG). Its key_gen and
-encapsulate wrappers keep those trait instances inside the boundary. The three
-RNG methods, two wrappers and four translators remain trusted compatibility
-glue. Retained-group handshake and key-share/shared-secret tests exercise wiring.
+try_next_u64 and try_fill_bytes (infallible, same caller RNG). Its key_gen,
+encapsulate and ecdsa_p256_sign wrappers keep those trait instances inside the
+boundary (hax rejects `&mut KemRng(rng)` even in an interface-only body). The three
+RNG methods, three wrappers and four translators remain trusted compatibility
+glue. Retained-group handshake and key-share/shared-secret tests exercise wiring;
+`ecdsa_sign_tests` pins the `r || s` bytes libcrux-ecdsa 0.0.3 produced for a
+seeded RNG, so the 0.0.10 upgrade is checked to sign identically.
 
 The generated backend interface still opens
 `Libcrux_ecdsa.P256.Conversions` as an implicit trait dependency. The sole

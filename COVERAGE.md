@@ -467,9 +467,10 @@ On main, `coverage.yml` writes shields.io endpoint JSON to the `badges` branch
 ## Exceptions
 
 An urgent security fix may skip the ratchet only if a maintainer lists the exact
-40-character commit here, with the approver and what restores the ratchet. No
-entry so far is a security fix: all are one-time exceptions Andrew approved where
-the measurement changed and the code did not, with the reason in the row.
+40-character commit here, with the approver and what restores the ratchet. Only
+c23079a (RUSTSEC-2026-0625) is a security fix; the others are one-time exceptions
+Andrew approved where the measurement changed and the code did not, with the
+reason in the row.
 
 | Commit | Approving maintainer | Reason | Restoration obligation |
 | --- | --- | --- | --- |
@@ -477,6 +478,7 @@ the measurement changed and the code did not, with the reason in the row.
 | 9647b63667628d1409c40a90682f9fb4cee42577 | Andrew VanLoo | Eight DER spec items (`two_pow_256`, `be_value_prefix`, `be_value`, `der_sig_valid`, `encoder_correct`, `parser_sound`, `parser_complete`, `der_sig_unique`) are used only by hax contracts, lemmas and proof tests, so they now compile only under cfg(hax). 60 lines moved from proven runtime to proof code with no change to shipped code: proven share fell from 81.01% to 80.78%, while functional proofs rose from 1.92% to 3.57%. Approved 2026-11-25: "We improved the honesty of the tool, which is a worthwhile exception." | None: no code regressed. The post-gating measurement is the new floor. |
 | 71b58b588e6ef2592a2164167281f5c7a1100b2e | Andrew VanLoo | formal-coverage v1.13.2 fixed a wrapping line count. Blank lines inside hax proof attributes had been subtracted from code lines as proof lines, which hid 2 real lines of the trusted `hkdf_expand_okm` (9 → 11) and wrapped `hash_empty` below zero (effectively −9 → 4). On identical source and F* receipt, unverified security lines rose from 710 to 712 and proven from 4,158 to 4,171. Approved 2026-11-29: "Yes, let's make the exception". | None: no code regressed. The v1.13.2 measurement is the new floor. |
 | ab46882210896bdb7c925baced258fbd9bcc24a5 | Andrew VanLoo | Pure move, no proof change: `LABEL_TLS13` moved from `tls13formats` into `tls13keyscheduler::key_schedule` and `LABEL_IV`, `LABEL_KEY`, `LABEL_FINISHED` into `tls13keyscheduler`, with values, types and visibility unchanged; e0a467792a9c54927b6a99d81334c2c59f02fc52 then lowers XPD's z3rlimit from 1000 to 450. All 409 inventory units are unchanged in sloc, status and inline proof, so rule 3 correctly gives the move no credit and the ratchet fails on "security code changed without increasing proven share". The move decouples Key_schedule from the Tls13formats interface: XPD's peak fell from 447 to 213.6 and `derive_hk_handles` from 191.2 to 144.9. Approved 2026-11-30: "Yes". | None: no code regressed and the measurement is unchanged. |
+| c23079a3033bde8f9df788e2de7bc063c3ee3558 | Andrew VanLoo | Urgent security fix RUSTSEC-2026-0625: libcrux-ecdsa 0.0.3 → 0.0.10. 0.0.10 takes a rand_core 0.10 RNG; hax rejects the adapter in the interface-only backend body (HAX0003), so a 9-line non_hax wrapper (tested) is added. Proven share 81.82% → 81.68%; unverified 642 → 642; no proven unit changed. Approved 2026-12-01: "Yes". | The next commit to tls13crypto restores the ratchet. |
 
 ## Badges and proof-cost guidance
 
