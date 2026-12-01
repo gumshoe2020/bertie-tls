@@ -7,6 +7,8 @@
 //!           We will add a more usable API on top in future. But the verifiable
 //!           core of the protocol starts here.
 
+#[allow(unused_imports)]
+use hax_lib::ToInt;
 use rand::CryptoRng;
 
 use crate::{
@@ -64,6 +66,45 @@ pub fn get_server_info(c: &Client) -> ServerPubInfo {
         Client::Client0(cstate, _) => server_info_post_client_hello(cstate),
         Client::ClientH(cstate, _, _, _) => server_info_post_server_hello(cstate),
         Client::Client1(cstate, _) => server_info_post_client_finished(cstate),
+    }
+}
+
+/// The type of the server flight message at `position`, in the only order
+/// bertie's configuration allows (RFC 8446 §2 and A.1, without
+/// HelloRetryRequest, PSK, early data or CertificateRequest).
+#[cfg(feature = "client")]
+#[hax_lib::ensures(|result| match result {
+    Some(_) => position < 4,
+    None => true })]
+fn server_flight_type(position: usize) -> Option<HandshakeType> {
+    match position {
+        0 => Some(HandshakeType::EncryptedExtensions),
+        1 => Some(HandshakeType::Certificate),
+        2 => Some(HandshakeType::CertificateVerify),
+        3 => Some(HandshakeType::Finished),
+        _ => None,
+    }
+}
+
+/// Check that every complete handshake message in `buf`, the first one at
+/// flight `position`, has the type the server flight allows there (RFC
+/// 8446:1383–1386). An incomplete message at the end stays buffered
+/// (4335–4336), so `buf` holds at most four messages of declared length.
+#[cfg(feature = "client")]
+#[hax_lib::decreases(buf.len().to_int())]
+fn check_server_flight(
+    buf: &handshake_data::HandshakeData,
+    position: usize,
+) -> Result<(), TLSError> {
+    match buf.next_handshake_message() {
+        Err(_) => Ok(()),
+        Ok((message, rest)) => match server_flight_type(position) {
+            None => Err(PARSE_FAILED),
+            Some(expected) => {
+                message.as_handshake_message(expected)?;
+                check_server_flight(&rest, position + 1)
+            }
+        },
     }
 }
 
@@ -131,6 +172,7 @@ impl Client {
             Client::ClientH(cstate, cipher0, cipher_hs, buf) => {
                 let (hd, cipher_hs) = decrypt_handshake(handshake_bytes, cipher_hs)?;
                 let buf = buf.concat(&hd)?;
+                check_server_flight(&buf, 0)?;
                 if buf.find_handshake_message(HandshakeType::Finished, 0) {
                     let (cfin, cipher1, cstate) = client_finish(&buf, cstate, ks)?;
                     let (cf_rec, _cipher_hs) = encrypt_handshake(cfin, 0, cipher_hs)?;
