@@ -7,6 +7,8 @@
 //!           We will add a more usable API on top in future. But the verifiable
 //!           core of the protocol starts here.
 
+#[allow(unused_imports)]
+use hax_lib::ToInt;
 use rand::CryptoRng;
 
 use crate::{
@@ -64,6 +66,115 @@ pub fn get_server_info(c: &Client) -> ServerPubInfo {
         Client::Client0(cstate, _) => server_info_post_client_hello(cstate),
         Client::ClientH(cstate, _, _, _) => server_info_post_server_hello(cstate),
         Client::Client1(cstate, _) => server_info_post_client_finished(cstate),
+    }
+}
+
+/// The type of the server flight message at `position`, in the only order
+/// bertie's configuration allows (RFC 8446 §2 and A.1, without
+/// HelloRetryRequest, PSK, early data or CertificateRequest).
+#[cfg(feature = "client")]
+#[hax_lib::ensures(|result| match result {
+    Some(_) => position < 4,
+    None => true })]
+fn server_flight_type(position: usize) -> Option<HandshakeType> {
+    match position {
+        0 => Some(HandshakeType::EncryptedExtensions),
+        1 => Some(HandshakeType::Certificate),
+        2 => Some(HandshakeType::CertificateVerify),
+        3 => Some(HandshakeType::Finished),
+        _ => None,
+    }
+}
+
+/// Check that every complete handshake message in `buf`, the first one at
+/// flight `position`, has the type the server flight allows there (RFC
+/// 8446:1383–1386). An incomplete message at the end stays buffered
+/// (4335–4336), so `buf` holds at most four messages of declared length.
+#[cfg(feature = "client")]
+#[hax_lib::decreases(buf.len().to_int())]
+fn check_server_flight(
+    buf: &handshake_data::HandshakeData,
+    position: usize,
+) -> Result<(), TLSError> {
+    match buf.next_handshake_message() {
+        Err(_) => Ok(()),
+        Ok((message, rest)) => match server_flight_type(position) {
+            None => Err(PARSE_FAILED),
+            Some(expected) => {
+                message.as_handshake_message(expected)?;
+                check_server_flight(&rest, position + 1)
+            }
+        },
+    }
+}
+
+/// Check that the handshake content of a record received after the handshake
+/// is one or more complete NewSessionTicket messages, which bertie ignores
+/// (RFC 8446:4057). Any other message is unexpected (1383–1386): KeyUpdate
+/// and CertificateRequest are outside bertie's configuration. A message split
+/// across records is rejected, because `Client1` keeps no handshake buffer.
+#[cfg(feature = "client")]
+#[hax_lib::decreases(messages.len().to_int())]
+fn check_new_session_tickets(messages: &handshake_data::HandshakeData) -> Result<(), TLSError> {
+    let (message, rest) = messages.next_handshake_message()?;
+    message.as_handshake_message(HandshakeType::NewSessionTicket)?;
+    if rest.len() == 0 {
+        Ok(())
+    } else {
+        check_new_session_tickets(&rest)
+    }
+}
+
+/// Check that the ServerHello echoes the legacy_session_id bertie sent (RFC
+/// 8446:1720–1726). Not part of `parse_server_hello`, which also re-parses
+/// bertie's own ServerHello, where the echo is the client's session id.
+#[cfg(feature = "client")]
+fn check_session_id_echo(server_hello: &handshake_data::HandshakeData) -> Result<(), TLSError> {
+    let handshake_data::HandshakeData(sh) =
+        server_hello.as_handshake_message(HandshakeType::ServerHello)?;
+    // legacy_version (2 bytes) and random (32 bytes) come before the echo.
+    check(sh.len() >= 35)?;
+    let echo_len = length_u8_encoded(sh.raw_slice(34..sh.len()))?;
+    match check_eq_with_slice(&LEGACY_SESSION_ID, sh.as_raw(), 35, 35 + echo_len) {
+        Ok(()) => Ok(()),
+        Err(_) => Err(NEGOTIATION_MISMATCH),
+    }
+}
+
+/// Check that the ServerHello carries only extensions bertie's ClientHello
+/// offered and that a ServerHello may carry: supported_versions and key_share
+/// (RFC 8446:1988–1992, §4.2). Not part of `parse_server_hello`, which judges
+/// a ServerHello without knowing the ClientHello.
+#[cfg(feature = "client")]
+fn check_server_hello_extensions_offered(
+    server_hello: &handshake_data::HandshakeData,
+) -> Result<(), TLSError> {
+    let handshake_data::HandshakeData(sh) =
+        server_hello.as_handshake_message(HandshakeType::ServerHello)?;
+    // legacy_version (2 bytes) and random (32 bytes) come before the echo.
+    check(sh.len() >= 35)?;
+    let after_echo = 35 + length_u8_encoded(sh.raw_slice(34..sh.len()))?;
+    // cipher_suite (2), legacy_compression_method (1), extensions length (2).
+    check(sh.len() - after_echo >= 5)?;
+    check_offered_extension_types(sh.raw_slice(after_echo + 5..sh.len()))
+}
+
+/// Check that every extension in the list `extensions` is supported_versions
+/// (43) or key_share (51).
+#[cfg(feature = "client")]
+#[hax_lib::decreases(extensions.len().to_int())]
+fn check_offered_extension_types(extensions: &[U8]) -> Result<(), TLSError> {
+    if extensions.is_empty() {
+        Ok(())
+    } else if extensions.len() < 4 {
+        Err(PARSE_FAILED)
+    } else if !eq_slice(&[U8(0), U8(0x2b)], &extensions[0..2])
+        && !eq_slice(&[U8(0), U8(0x33)], &extensions[0..2])
+    {
+        Err(UNSUPPORTED)
+    } else {
+        let len = length_u16_encoded_slice(&extensions[2..extensions.len()])?;
+        check_offered_extension_types(&extensions[4 + len..extensions.len()])
     }
 }
 
@@ -125,12 +236,15 @@ impl Client {
             Client::Client0(state, cipher_state) => {
                 let sf = get_handshake_record(handshake_bytes)?;
                 let (cipher1, cstate) = client_set_params(&sf, state, ks)?;
+                check_session_id_echo(&sf)?;
+                check_server_hello_extensions_offered(&sf)?;
                 let buf = handshake_data::HandshakeData::from(Bytes::new());
                 Ok((None, Client::ClientH(cstate, cipher_state, cipher1, buf)))
             }
             Client::ClientH(cstate, cipher0, cipher_hs, buf) => {
                 let (hd, cipher_hs) = decrypt_handshake(handshake_bytes, cipher_hs)?;
                 let buf = buf.concat(&hd)?;
+                check_server_flight(&buf, 0)?;
                 if buf.find_handshake_message(HandshakeType::Finished, 0) {
                     let (cfin, cipher1, cstate) = client_finish(&buf, cstate, ks)?;
                     let (cf_rec, _cipher_hs) = encrypt_handshake(cfin, 0, cipher_hs)?;
@@ -164,7 +278,10 @@ impl Client {
                     ContentType::ApplicationData => {
                         Ok((Some(AppData::new(hd)), Client::Client1(state, cipher1)))
                     }
-                    ContentType::Handshake => Ok((None, Client::Client1(state, cipher1))),
+                    ContentType::Handshake => {
+                        check_new_session_tickets(&handshake_data::HandshakeData(hd))?;
+                        Ok((None, Client::Client1(state, cipher1)))
+                    }
                     _ => Err(PARSE_FAILED),
                 }
             }

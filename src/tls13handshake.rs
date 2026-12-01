@@ -942,3 +942,18 @@ mod signature_input_tests {
         ));
     }
 }
+
+// RFC 8446 client rejects (D1–D5 of the P5 audit): a child module so that it
+// reaches the client and server step functions.
+#[cfg(all(
+    test,
+    feature = "std",
+    feature = "client",
+    feature = "sha256",
+    feature = "chacha20poly1305",
+    feature = "x25519",
+    feature = "ecdsa-p256",
+    feature = "rsa"
+))]
+#[path = "test_client_rejects.rs"]
+mod test_client_rejects;

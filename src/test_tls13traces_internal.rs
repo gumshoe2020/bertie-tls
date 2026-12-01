@@ -59,7 +59,7 @@ c5 9b 2a cc 41 68 89 c0 37 66 5f e5 af a6 05 96 9f 8c 01 df a5 ca
 
 // ECDH keys
 
-const client_x25519_priv: &str = "49 af 42 ba 7f 79 94 85 2d 71 3e f2 78
+pub(crate) const client_x25519_priv: &str = "49 af 42 ba 7f 79 94 85 2d 71 3e f2 78
 4b cb ca a7 91 1d e2 6a dc 56 42 cb 63 45 40 e7 ea 50 05";
 
 const client_x25519_pub: &str = "99 38 1d e5 60 e4 bd 43 d2 3d 8e 43 5a 7d
@@ -76,7 +76,7 @@ const shared_secret: &str = "8b d4 05 4f b5 5b 9d 63 fd fb ac f9 f0 4b 9f 0d
 
 //Simple 1-RTT Handshake Transcript
 
-const client_hello: &str = "01 00 00 c0 03 03 cb 34 ec b1 e7 81 63
+pub(crate) const client_hello: &str = "01 00 00 c0 03 03 cb 34 ec b1 e7 81 63
 ba 1c 38 c6 da cb 19 6a 6d ff a2 1a 8d 99 12 ec 18 a2 ef 62 83
 02 4d ec e7 00 00 06 13 01 13 03 13 02 01 00 00 91 00 00 00 0b
 00 09 00 00 06 73 65 72 76 65 72 ff 01 00 01 00 00 0a 00 14 00
@@ -98,7 +98,7 @@ e5 60 e4 bd 43 d2 3d 8e 43 5a 7d ba fe b3 c0 6e 51 c1 3c ae 4d
 04 03 05 03 06 03 02 03 08 04 08 05 08 06 04 01 05 01 06 01 02
 01 04 02 05 02 06 02 02 02 00 2d 00 02 01 01 00 1c 00 02 40 01";
 
-const server_hello: &str = "02 00 00 56 03 03 a6 af 06 a4 12 18 60
+pub(crate) const server_hello: &str = "02 00 00 56 03 03 a6 af 06 a4 12 18 60
 dc 5e 6e 60 24 9c d3 4c 95 93 0c 8a c5 cb 14 34 da c1 55 77 2e
 d3 e2 69 28 00 13 01 00 00 2e 00 33 00 24 00 1d 00 20 c9 82 88
 76 11 20 95 fe 66 76 2b db f7 c6 72 e1 56 d6 cc 25 3b 83 3d f1
@@ -110,18 +110,18 @@ af 06 a4 12 18 60 dc 5e 6e 60 24 9c d3 4c 95 93 0c 8a c5 cb 14
 1d 00 20 c9 82 88 76 11 20 95 fe 66 76 2b db f7 c6 72 e1 56 d6
 cc 25 3b 83 3d f1 dd 69 b1 b0 4e 75 1f 0f 00 2b 00 02 03 04";
 
-const encrypted_extensions: &str = "08 00 00 24 00 22 00 0a 00 14 00
+pub(crate) const encrypted_extensions: &str = "08 00 00 24 00 22 00 0a 00 14 00
 12 00 1d 00 17 00 18 00 19 01 00 01 01 01 02 01 03 01 04 00 1c
 00 02 40 01 00 00 00 00";
 
 /// The RFC 8448 §3 EncryptedExtensions without record_size_limit (28), which
 /// bertie's ClientHello does not offer (RFC 8446 §4.2): supported_groups and
 /// an empty server_name.
-const encrypted_extensions_offered: &str = "08 00 00 1e 00 1c 00 0a 00 14 00
+pub(crate) const encrypted_extensions_offered: &str = "08 00 00 1e 00 1c 00 0a 00 14 00
 12 00 1d 00 17 00 18 00 19 01 00 01 01 01 02 01 03 01 04 00 00
 00 00";
 
-const server_certificate: &str = "0b 00 01 b9 00 00 01 b5 00 01 b0 30 82
+pub(crate) const server_certificate: &str = "0b 00 01 b9 00 00 01 b5 00 01 b0 30 82
 01 ac 30 82 01 15 a0 03 02 01 02 02 01 02 30 0d 06 09 2a 86 48
 86 f7 0d 01 01 0b 05 00 30 0e 31 0c 30 0a 06 03 55 04 03 13 03
 72 73 61 30 1e 17 0d 31 36 30 37 33 30 30 31 32 33 35 39 5a 17
@@ -144,7 +144,7 @@ c1 fc 63 a4 2a 99 be 5c 3e b7 10 7c 3c 54 e9 b9 eb 2b d5 20 3b
 1c 3b 84 e0 a8 b2 f7 59 40 9b a3 ea c9 d9 1d 40 2d cc 0c c8 f8
 96 12 29 ac 91 87 b4 2b 4d e1 00 00";
 
-const server_certificate_verify: &str = "0f 00 00 84 08 04 00 80 5a 74 7c
+pub(crate) const server_certificate_verify: &str = "0f 00 00 84 08 04 00 80 5a 74 7c
 5d 88 fa 9b d2 e5 5a b0 85 a6 10 15 b7 21 1f 82 4c d4 84 14 5a
 b3 ff 52 f1 fd a8 47 7b 0b 7a bc 90 db 78 e2 d3 3a 5c 14 1a 07
 86 53 fa 6b ef 78 0c 5e a2 48 ee aa a7 85 c4 f3 94 ca b6 d3 0b
@@ -152,7 +152,7 @@ be 8d 48 59 ee 51 1f 60 29 57 b1 54 11 ac 02 76 71 45 9e 46 44
 5c 9e a5 8c 18 1e 81 8e 95 b8 c3 fb 0b f3 27 84 09 d3 be 15 2a
 3d a5 04 3e 06 3d da 65 cd f5 ae a2 0d 53 df ac d4 2f 74 f3";
 
-const server_finished: &str = "14 00 00 20 9b 9b 14 1d 90 63 37 fb d2 cb
+pub(crate) const server_finished: &str = "14 00 00 20 9b 9b 14 1d 90 63 37 fb d2 cb
 dc e7 1d f4 de da 4a b4 2c 30 95 72 cb 7f ff ee 54 54 b7 8f 07
 18";
 
@@ -190,7 +190,7 @@ d5 02 78 40 16 e4 b3 be 7e f0 4d da 49 f4 b4 40 a3 0c b5 d2 af
 93 98 28 fd 4a e3 79 4e 44 f9 4d f5 a6 31 ed e4 2c 17 19 bf da
 bf 02 53 fe 51 75 be 89 8e 75 0e dc 53 37 0d 2b";
 
-const client_finished: &str = "14 00 00 20 a8 ec 43 6d 67 76 34 ae 52 5a
+pub(crate) const client_finished: &str = "14 00 00 20 a8 ec 43 6d 67 76 34 ae 52 5a
 c1 fc eb e1 1a 03 9e c1 76 94 fa c6 e9 85 27 b6 42 f2 ed d5 ce
 61";
 
@@ -225,7 +225,7 @@ const TLS_CHACHA20_POLY1305_SHA256_X25519: Algorithms = Algorithms {
     zero_rtt: false,
 };
 
-const ECDSA_P256_SHA256_CERT: [u8; 522] = [
+pub(crate) const ECDSA_P256_SHA256_CERT: [u8; 522] = [
     0x30, 0x82, 0x02, 0x06, 0x30, 0x82, 0x01, 0xAC, 0x02, 0x09, 0x00, 0xD1, 0xA2, 0xE4, 0xD5, 0x78,
     0x05, 0x08, 0x61, 0x30, 0x0A, 0x06, 0x08, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x04, 0x03, 0x02, 0x30,
     0x81, 0x8A, 0x31, 0x0B, 0x30, 0x09, 0x06, 0x03, 0x55, 0x04, 0x06, 0x13, 0x02, 0x44, 0x45, 0x31,
@@ -260,7 +260,7 @@ const ECDSA_P256_SHA256_CERT: [u8; 522] = [
     0x32, 0x6E, 0xF7, 0xCB, 0x0A, 0x47, 0xF2, 0xBA, 0xEB, 0xBC, 0xB7, 0x8F, 0x46, 0x56, 0xF1, 0x5B,
     0xCC, 0x2E, 0xD5, 0xB3, 0xC4, 0x0F, 0x5B, 0x22, 0xBD, 0x02,
 ];
-const ECDSA_P256_SHA256_Key: [u8; 32] = [
+pub(crate) const ECDSA_P256_SHA256_Key: [u8; 32] = [
     0xA6, 0xDE, 0x48, 0x21, 0x0E, 0x56, 0x12, 0xDD, 0x95, 0x3A, 0x91, 0x4E, 0x9F, 0x56, 0xC3, 0xA2,
     0xDB, 0x7A, 0x36, 0x20, 0x08, 0xE9, 0x52, 0xEE, 0xDB, 0xCE, 0xAC, 0x3B, 0x26, 0xF9, 0x20, 0xBD,
 ];
@@ -682,8 +682,8 @@ fn test_key_schedule() {
        assert!(b);
    }
 */
-const cfk_str: &str = "b80ad01015fb2f0bd65ff7d4da5d6bf83f84821d1f87fdc7d3c75b5a7b42d9c4";
-const sfk_str: &str = "008d3b66f816ea559f96b537e885c31fc068bf492c652f01f288a1d8cdc19fc8";
+pub(crate) const cfk_str: &str = "b80ad01015fb2f0bd65ff7d4da5d6bf83f84821d1f87fdc7d3c75b5a7b42d9c4";
+pub(crate) const sfk_str: &str = "008d3b66f816ea559f96b537e885c31fc068bf492c652f01f288a1d8cdc19fc8";
 
 #[test]
 fn test_finished() {
