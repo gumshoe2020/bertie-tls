@@ -13,6 +13,9 @@
 //!   `agree`, `stricter` (spec accepts, bertie rejects: not a deviation) or
 //!   `DEVIATION` (spec rejects, bertie accepts).
 //!
+//! The five `deviation_*` tests keep the names P5 run 1 gave them (D1–D5);
+//! since #116 (4e55b24) they check that spec and bertie agree.
+//!
 //! A child module of tls13handshake, so that it reaches the state internals.
 
 use super::rfc8446_handshake_spec::{self as spec, ClientState as C, ServerState as S};
@@ -690,10 +693,11 @@ fn client_h_separate_rows() -> Vec<Row> {
     rows
 }
 
-/// Test: bertie's client accepts (buffers) a handshake message the relation
-/// does not allow next, when it arrives in a record without a Finished
-/// (fails). Client::read_handshake in ClientH concatenates every record and
-/// looks only for a Finished; it rejects the flight only once one arrives.
+/// Each kind as the next message in ClientH, in a record without a Finished:
+/// spec and bertie agree. P5 run 1 found D1 here (bertie buffered the
+/// message until a Finished arrived); closed by #116 (4e55b24), whose
+/// `check_server_flight` rejects it on the record that completes it. The
+/// exact error codes are checked in `test_client_rejects`.
 #[test]
 fn deviation_client_buffers_unexpected_handshake_messages() {
     let deviations = report(&client_h_separate_rows());
@@ -1011,9 +1015,11 @@ fn post_handshake_row(case: String, rfc: &'static str, m: Vec<u8>) -> Row {
     }
 }
 
-/// Test: bertie's client ignores every handshake record after the
-/// handshake, whatever it carries (fails). Client::read returns Ok(None) for
-/// any decrypted handshake content without reading it.
+/// Every kind after the handshake: spec and bertie agree (only a complete
+/// NewSessionTicket is accepted). P5 run 1 found D2 here (Client::read
+/// ignored all handshake content); closed by #116 (4e55b24,
+/// `check_new_session_tickets`). The NewSessionTicket fragment is stricter
+/// (Client1 has no buffer; logged in #116).
 #[test]
 fn deviation_client_ignores_post_handshake_messages() {
     let mut rows = Vec::new();
@@ -1039,7 +1045,7 @@ fn deviation_client_ignores_post_handshake_messages() {
         [sample(4), sample(2)].concat(),
     ));
     rows.push(post_handshake_row(
-        "first half of a NewSessionTicket (fragment)".into(),
+        "first half of a NewSessionTicket (fragment) — stricter; interop".into(),
         "4335–4336 (allowed)",
         sample(4)[..10].to_vec(),
     ));
@@ -1047,12 +1053,12 @@ fn deviation_client_ignores_post_handshake_messages() {
     assert!(deviations.is_empty(), "{deviations:#?}");
 }
 
-/// Test: bertie's client accepts a KeyUpdate after the handshake without
-/// updating its receiving keys or answering an update request (fails). The
-/// configuration excludes KeyUpdate, so the relation rejects it; the RFC edge
-/// would require the key change (4233–4234) and, for update_requested, a
-/// KeyUpdate in reply (4250–4253); a request_update other than 0 or 1 is an
-/// illegal_parameter (4246–4248).
+/// KeyUpdate after the handshake: spec and bertie agree (both reject). P5
+/// run 1 found D3 here (bertie ignored it without updating its keys); closed
+/// by #116 (4e55b24). The configuration excludes KeyUpdate, so the relation
+/// rejects it; the RFC edge would require the key change (4233–4234) and,
+/// for update_requested, a KeyUpdate in reply (4250–4253); a request_update
+/// other than 0 or 1 is an illegal_parameter (4246–4248).
 #[test]
 fn deviation_client_ignores_key_update() {
     let rows = [
@@ -1162,8 +1168,9 @@ fn server_hello_given_client_hello_controls() {
     assert_eq!(run.sh[38], 32);
 }
 
-/// Test: bertie's client accepts a ServerHello whose legacy_session_id_echo
-/// differs from the legacy_session_id it sent (fails).
+/// A ServerHello whose legacy_session_id_echo differs from the
+/// legacy_session_id bertie sent: spec and bertie agree (both reject). P5 run
+/// 1 found D4 here; closed by #116 (4e55b24, `check_session_id_echo`).
 #[test]
 fn deviation_client_accepts_wrong_session_id_echo() {
     let mut sh = client_run().sh;
@@ -1177,8 +1184,9 @@ fn deviation_client_accepts_wrong_session_id_echo() {
     assert!(deviations.is_empty(), "{deviations:#?}");
 }
 
-/// Test: bertie's client accepts a ServerHello carrying an extension its
-/// ClientHello did not offer (fails).
+/// A ServerHello carrying an extension the ClientHello did not offer: spec
+/// and bertie agree (both reject). P5 run 1 found D5 here; closed by #116
+/// (4e55b24, `check_server_hello_extensions_offered`).
 #[test]
 fn deviation_client_accepts_unsolicited_server_hello_extension() {
     let sh = client_run().sh;
