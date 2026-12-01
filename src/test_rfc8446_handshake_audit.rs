@@ -1114,6 +1114,17 @@ fn client_connected_records() {
 // ---------------------------------------------------------------------------
 // ServerHello rules that need the ClientHello (left to P5 by P3a).
 
+/// The live ServerHello with `ext` appended to its extensions.
+fn with_extension(sh: &[u8], ext: &[u8]) -> Vec<u8> {
+    let mut m = [sh, ext].concat();
+    let body = p3::uint24(&m[1..]) + ext.len();
+    m[1..4].copy_from_slice(&[(body >> 16) as u8, (body >> 8) as u8, body as u8]);
+    let at = 4 + 2 + 32 + 1 + m[38] as usize + 2 + 1;
+    let list = p3::uint16(&m[at..]) + ext.len();
+    m[at..at + 2].copy_from_slice(&[(list >> 8) as u8, list as u8]);
+    m
+}
+
 fn hello_pair_row(case: String, rfc: &'static str, sh: Vec<u8>) -> Row {
     let mut run = client_run();
     let ch = p3::read(&run.ch).unwrap();
@@ -1162,6 +1173,27 @@ fn deviation_client_accepts_wrong_session_id_echo() {
         "1720–1726",
         sh,
     )];
+    let deviations = report(&rows);
+    assert!(deviations.is_empty(), "{deviations:#?}");
+}
+
+/// Test: bertie's client accepts a ServerHello carrying an extension its
+/// ClientHello did not offer (fails).
+#[test]
+fn deviation_client_accepts_unsolicited_server_hello_extension() {
+    let sh = client_run().sh;
+    let rows = [
+        hello_pair_row(
+            "unknown extension 0xfe0d (empty) not offered".into(),
+            "1988–1992",
+            with_extension(&sh, &[0xfe, 0x0d, 0, 0]),
+        ),
+        hello_pair_row(
+            "pre_shared_key (41) not offered".into(),
+            "1988–1992",
+            with_extension(&sh, &[0, 41, 0, 2, 0, 0]),
+        ),
+    ];
     let deviations = report(&rows);
     assert!(deviations.is_empty(), "{deviations:#?}");
 }
