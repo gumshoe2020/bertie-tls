@@ -638,6 +638,68 @@ const H_STATES: [&str; 4] = [
 ];
 const H_EXPECTED: [usize; 4] = [8, 11, 15, 20];
 
+/// The message of `kind` injected after `i` flight messages.
+fn injected(flight: &[Vec<u8>; 4], i: usize, kind: usize) -> Vec<u8> {
+    if kind == H_EXPECTED[i] {
+        flight[i].clone()
+    } else {
+        sample(kind)
+    }
+}
+
+/// Each kind as the next message, in a record of its own, after the flight
+/// messages so far (each in its own record).
+fn client_h_separate_rows() -> Vec<Row> {
+    let flight = client_run().flight;
+    let mut rows = Vec::new();
+    for i in 0..4 {
+        for k in KINDS {
+            let mut records = flight[..i].to_vec();
+            records.push(injected(&flight, i, k));
+            rows.push(client_h_row(
+                H_STATES[i],
+                format!("{} in its own record", kind_name(k)),
+                if k == 24 {
+                    "1383–1386, 4229–4232"
+                } else {
+                    "1383–1386"
+                },
+                records,
+            ));
+        }
+    }
+    let [ee, cert, cv, _fin] = flight.clone();
+    rows.push(client_h_row(
+        H_STATES[1],
+        "missing Certificate: CertificateVerify after EncryptedExtensions, own records".into(),
+        "1383–1386",
+        [ee.clone(), cv].to_vec(),
+    ));
+    rows.push(client_h_row(
+        H_STATES[1],
+        "duplicated EncryptedExtensions, own records".into(),
+        "1383–1386",
+        [ee.clone(), ee].to_vec(),
+    ));
+    rows.push(client_h_row(
+        H_STATES[2],
+        "duplicated Certificate, own records".into(),
+        "1383–1386",
+        [flight[0].clone(), cert.clone(), cert].to_vec(),
+    ));
+    rows
+}
+
+/// Test: bertie's client accepts (buffers) a handshake message the relation
+/// does not allow next, when it arrives in a record without a Finished
+/// (fails). Client::read_handshake in ClientH concatenates every record and
+/// looks only for a Finished; it rejects the flight only once one arrives.
+#[test]
+fn deviation_client_buffers_unexpected_handshake_messages() {
+    let deviations = report(&client_h_separate_rows());
+    assert!(deviations.is_empty(), "{deviations:#?}");
+}
+
 /// Coalesced, missing, reordered, split and trailing-data deliveries of the
 /// server flight, and non-handshake records, in ClientH. All agree with the
 /// spec or are stricter; no deviation.
