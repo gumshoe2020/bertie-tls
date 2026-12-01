@@ -85,17 +85,30 @@ fn to_two_inner(hs_data: &HandshakeData) -> Result<(HandshakeData, HandshakeData
                hs4)."
     )
 )]
+#[hax_lib::ensures(|result| match result {
+    Ok((m1, m2, m3, m4)) => fstar!("framed (hraw m1) /\\ framed (hraw m2) /\\ framed (hraw m3) /\\
+        framed (hraw m4) /\\
+        hraw hs_data == Seq.append (hraw m1) (Seq.append (hraw m2) (Seq.append (hraw m3) (hraw m4)))"),
+    _ => true.to_prop() })]
 fn to_four_inner(
     hs_data: &HandshakeData,
 ) -> Result<(HandshakeData, HandshakeData, HandshakeData, HandshakeData), TLSError> {
-    let (message1, payload_rest) = hs_data.next_handshake_message()?;
-    let (message2, payload_rest) = payload_rest.next_handshake_message()?;
-    let (message3, payload_rest) = payload_rest.next_handshake_message()?;
-    let (message4, payload_rest) = payload_rest.next_handshake_message()?;
+    let (message1, rest1) = hs_data.next_handshake_message()?;
+    let (message2, rest2) = rest1.next_handshake_message()?;
+    let (message3, rest3) = rest2.next_handshake_message()?;
+    let (message4, payload_rest) = rest3.next_handshake_message()?;
 
     if payload_rest.len() != 0 {
         tlserr(parse_failed())
     } else {
+        #[cfg(hax)]
+        hax_lib::fstar!(
+            "lemma_split_message (hraw hs_data) (hraw message1) (hraw rest1);
+             lemma_split_message (hraw rest1) (hraw message2) (hraw rest2);
+             lemma_split_message (hraw rest2) (hraw message3) (hraw rest3);
+             lemma_split_message (hraw rest3) (hraw message4) (hraw payload_rest);
+             Seq.append_empty_r (hraw message4)"
+        );
         Ok((message1, message2, message3, message4))
     }
 }
@@ -112,6 +125,12 @@ let hraw (h: t_HandshakeData) : t_Slice u8 =
 
 let braw (b: Bertie_tls.Tls13utils.Byte_types.t_Bytes) : t_Slice u8 =
   b.Bertie_tls.Tls13utils.Byte_types._0._0
+
+/// `m` starts with a handshake header whose uint24 length is the rest of `m`
+/// (RFC 8446:1366–1368): one complete message.
+let framed (m: t_Slice u8) : prop =
+  Seq.length m >= 4 /\
+  65536 * v (Seq.index m 1) + 256 * v (Seq.index m 2) + v (Seq.index m 3) == Seq.length m - 4
 "#
     )
 )]
@@ -132,6 +151,13 @@ let lemma_type_prefix (t: u8) (w: t_Slice u8)
     assert_norm (List.Tot.index [t] 0 == t);
     let r = Seq.append (Seq.seq_of_list [t]) w in
     assert (Seq.equal (Seq.slice r 4 (Seq.length r)) (Seq.slice w 3 (Seq.length w)))
+
+/// A message split off the front of `s` and the rest put back together.
+let lemma_split_message (s m r: t_Slice u8)
+  : Lemma (requires Seq.length m <= Seq.length s /\ m == Seq.slice s 0 (Seq.length m) /\
+                    r == Seq.slice s (Seq.length m) (Seq.length s))
+          (ensures s == Seq.append m r)
+  = Seq.lemma_split s (Seq.length m)
 "#
     )
 )]
@@ -196,15 +222,18 @@ impl HandshakeData {
     /// Returns a new [`HandshakeData`] that contains the bytes of
     /// `other` appended to the bytes of `self`.
     #[hax_lib::pv_constructor]
+    #[hax_lib::ensures(|result| match result {
+        Ok(d) => fstar!("hraw d == Seq.append (hraw self) (hraw other)"),
+        _ => true.to_prop() })]
     pub(crate) fn concat(self, other: &HandshakeData) -> Result<HandshakeData, TLSError> {
         if other.len() > usize::MAX - self.len() {
             return Err(PAYLOAD_TOO_LONG);
         }
-        let mut message1 = self.to_bytes();
-        let message2 = other.to_bytes();
-
-        message1.extend_from_slice(&message2);
-        Ok(HandshakeData::from(message1))
+        // The bytes themselves, not clones: F* callers do not see the
+        // postconditions of trait implementations such as `Clone`.
+        let HandshakeData(mut message1) = self;
+        message1.extend_from_slice(&other.0);
+        Ok(HandshakeData(message1))
     }
 
     /// Attempt to parse exactly one handshake message of the `expected_type` from
@@ -250,7 +279,9 @@ impl HandshakeData {
      65536 * v (Seq.index s 1) + 256 * v (Seq.index s 2) + v (Seq.index s 3) == Seq.length (hraw m) - 4 /\\
      hraw m == Seq.slice s 0 (Seq.length (hraw m)) /\\
      hraw r == Seq.slice s (Seq.length (hraw m)) (Seq.length s)")),
-                                    _ => true.to_prop() })]
+                                    _ => fstar!("let s = hraw self in
+     Seq.length s < 4 \\/
+     65536 * v (Seq.index s 1) + 256 * v (Seq.index s 2) + v (Seq.index s 3) > Seq.length s - 4") })]
     pub(crate) fn next_handshake_message(&self) -> Result<(Self, Self), TLSError> {
         if (self.len()) < 4 {
             tlserr(parse_failed())
@@ -276,12 +307,16 @@ impl HandshakeData {
     /// If successful, returns the parsed handshake messages. Returns a [TLSError]
     /// if parsing of any message fails or if the payload is not fully consumed
     /// by parsing four messages.
+    #[hax_lib::ensures(|result| match result {
+        Ok((m1, m2, m3, m4)) => fstar!("framed (hraw m1) /\\ framed (hraw m2) /\\ framed (hraw m3) /\\
+            framed (hraw m4) /\\
+            hraw self == Seq.append (hraw m1) (Seq.append (hraw m2) (Seq.append (hraw m3) (hraw m4)))"),
+        _ => true.to_prop() })]
     pub(crate) fn to_four(
         &self,
     ) -> Result<(HandshakeData, HandshakeData, HandshakeData, HandshakeData), TLSError> {
         to_four_inner(self)
     }
-
     /// Beginning at offset `start`, attempt to find a message of type `handshake_type` in `payload`.
     ///
     /// Returns `true`` if `payload` contains a message of the given type, `false` otherwise.

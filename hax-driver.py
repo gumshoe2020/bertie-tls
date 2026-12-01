@@ -187,6 +187,7 @@ elif options.sub == "extract-proverif":
                 [
                     "-**",
                     "+~**::tls13handshake::**",
+                    "-**::tls13handshake::rfc8446_handshake_spec::**",  # P5 spec: proofs only
                     "+~**::server::lookup_db",  # to include transitive dependency on tls13utils
                     "+~**::tls13utils::parse_failed",  # transitive dependencies required
                     "+!**::tls13utils::concat_inner",

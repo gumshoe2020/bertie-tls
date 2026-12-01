@@ -3821,6 +3821,8 @@ pub(crate) struct Transcript {
 
 #[hax_lib::attributes]
 impl Transcript {
+    #[hax_lib::ensures(|result| fstar!("result.f_hash_algorithm == hash_algorithm /\\
+        Seq.length (Bertie_tls.Tls13formats.Handshake_data.hraw result.f_transcript) == 0"))]
     pub(crate) fn new(hash_algorithm: HashAlgorithm) -> Self {
         Self {
             hash_algorithm,
@@ -3849,12 +3851,22 @@ impl Transcript {
     )"
         )
     )]
+    #[hax_lib::ensures(|result| match result {
+        Result::Ok(t) => fstar!("t.f_hash_algorithm == self.f_hash_algorithm /\\
+            Bertie_tls.Tls13formats.Handshake_data.hraw t.f_transcript ==
+              Seq.append (Bertie_tls.Tls13formats.Handshake_data.hraw self.f_transcript)
+                         (Bertie_tls.Tls13formats.Handshake_data.hraw msg)"),
+        _ => true.to_prop() })]
     pub(crate) fn add(mut self, msg: &HandshakeData) -> Result<Self, TLSError> {
         self.transcript = self.transcript.concat(msg)?;
         Ok(self)
     }
 
     /// Get the hash of this transcript
+    #[hax_lib::ensures(|result| match result {
+        Result::Ok(th) => fstar!("Bertie_tls.Tls13crypto.hash self.f_hash_algorithm
+            self.f_transcript._0 == Core_models.Result.Result_Ok th"),
+        _ => true.to_prop() })]
     pub(crate) fn transcript_hash(&self) -> Result<Digest, TLSError> {
         let th = hash(&self.hash_algorithm, &self.transcript.0)?;
         Ok(th)

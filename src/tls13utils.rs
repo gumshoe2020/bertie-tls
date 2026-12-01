@@ -1042,7 +1042,9 @@ pub(crate) fn length_u16_encoded(bytes: &[U8]) -> Result<usize, TLSError> {
 #[hax_lib::ensures(|result| match result {
                                 Result::Ok(l) => (bytes.len() >= 3 && bytes.len() - 3 >= l && l < 16777216).to_prop().and(fstar!(
         "v l == 65536 * v (Seq.index bytes 0) + 256 * v (Seq.index bytes 1) + v (Seq.index bytes 2)")),
-                                _ => true.to_prop()
+                                _ => fstar!("Seq.length bytes < 3 \\/
+        65536 * v (Seq.index bytes 0) + 256 * v (Seq.index bytes 1) + v (Seq.index bytes 2) >
+          Seq.length bytes - 3")
                             })]
 pub(crate) fn length_u24_encoded(bytes: &[U8]) -> Result<usize, TLSError> {
     if bytes.len() < 3 {

@@ -431,6 +431,20 @@ pub(crate) fn server_hello_must_reject_given(client_hello: &Hello, server_hello:
         || !all_offered(&server_hello.extensions, &client_hello.extensions)
 }
 
+/// The bytes a server CertificateVerify signature covers before the
+/// Transcript-Hash (RFC 8446:3850–3856): octet 0x20 repeated 64 times, the
+/// context string "TLS 1.3, server CertificateVerify" (3877–3878), and a
+/// single 0 byte. Built from that description in `tests::signature_prefix`.
+pub(crate) const SERVER_SIGNATURE_PREFIX: [u8; 98] = [
+    0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20,
+    0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20,
+    0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20,
+    0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20,
+    0x54, 0x4c, 0x53, 0x20, 0x31, 0x2e, 0x33, 0x2c, 0x20, 0x73, 0x65, 0x72, 0x76, 0x65, 0x72, 0x20,
+    0x43, 0x65, 0x72, 0x74, 0x69, 0x66, 0x69, 0x63, 0x61, 0x74, 0x65, 0x56, 0x65, 0x72, 0x69, 0x66,
+    0x79, 0x00,
+];
+
 /// The Transcript-Hash inputs of §4.4.1 in this configuration.
 #[derive(Clone, Copy)]
 #[cfg_attr(test, derive(Debug))]
@@ -490,6 +504,274 @@ pub(crate) fn messages_length(transcript: &[u8], count: usize) -> Option<usize> 
 
 /// The bytes a Transcript-Hash at `point` covers: the first
 /// `context_messages(point)` messages of the transcript (RFC 8446:3481–3487).
+#[cfg_attr(hax, hax_lib::fstar::after(r#"
+// P5 M2: lemmas about the walks (F* only; no executable code). The handshake
+// contracts extend a transcript one message at a time with them, without
+// unfolding the walks.
+
+module P3 = Bertie_tls.Tls13formats.Rfc8446_spec
+
+/// A complete message: its uint24 length fills `m` exactly (RFC 8446:1366–1368).
+let whole (m: t_Slice u8) : prop =
+  message_length m == Core_models.Option.Option_Some (mk_usize (Seq.length m))
+
+/// A handshake header whose length fills `m` makes `m` one whole message.
+let lemma_whole (m: t_Slice u8)
+  : Lemma (requires Seq.length m >= 4 /\
+                    65536 * v (Seq.index m 1) + 256 * v (Seq.index m 2) + v (Seq.index m 3) ==
+                      Seq.length m - 4)
+          (ensures whole m)
+  = P3.lemma_uint24_header m
+
+#push-options "--z3rlimit 100 --split_queries always"
+/// A message the P3 reader reads as a hello is one whole message, of type
+/// client_hello or server_hello by its `client` field; a ServerHello no
+/// receiver rule rejects does not carry the HelloRetryRequest Random.
+let lemma_read_whole (m: t_Slice u8)
+  : Lemma (requires Core_models.Option.Option_Some? (P3.read m))
+          (ensures (let h = Core_models.Option.Option_Some?._0 (P3.read m) in
+                    whole m /\
+                    (h.P3.f_client == true ==> v (Seq.index m 0) == 1 /\ v (kind m) == 1) /\
+                    (h.P3.f_client == false ==> v (Seq.index m 0) == 2 /\
+                      P3.vec h.P3.f_random == Seq.slice m 6 38)))
+  = P3.lemma_uint24_header m;
+    Seq.slice_slice m 4 (Seq.length m) 2 34
+#pop-options
+
+/// The legacy_session_id_echo and the extension list of a ServerHello the P3
+/// reader reads (RFC 8446:1694–1702): after the header (4), legacy_version
+/// (2), random (32) and the echo's length byte come the echo, cipher_suite
+/// (2), legacy_compression_method (1) and the uint16 list length.
+#push-options "--z3rlimit 100 --split_queries always"
+let lemma_read_server_hello_fields (m: t_Slice u8)
+  : Lemma (requires Core_models.Option.Option_Some? (P3.read m) /\
+                    (Core_models.Option.Option_Some?._0 (P3.read m)).P3.f_client == false)
+          (ensures (let h = Core_models.Option.Option_Some?._0 (P3.read m) in
+                    let sid = v (Seq.index m 38) in
+                    Seq.length m >= 44 + sid /\
+                    P3.vec h.P3.f_session == Seq.slice m 39 (39 + sid) /\
+                    P3.vec h.P3.f_extensions == Seq.slice m (44 + sid) (Seq.length m)))
+  = P3.lemma_uint24_header m;
+    let b = Seq.slice m 4 (Seq.length m) in
+    let sid = v (Seq.index m 38) in
+    assert (Seq.index b 34 == Seq.index m 38);
+    Seq.slice_slice m 4 (Seq.length m) 35 (35 + sid);
+    Seq.slice_slice m 4 (Seq.length m) (35 + sid) (Seq.length b);
+    let rest = Seq.slice b (35 + sid) (Seq.length b) in
+    Seq.slice_slice b (35 + sid) (Seq.length b) 2 (Seq.length rest);
+    let rest1 = Seq.slice rest 2 (Seq.length rest) in
+    Seq.slice_slice rest 2 (Seq.length rest) 1 (Seq.length rest1);
+    let rest2 = Seq.slice rest1 1 (Seq.length rest1) in
+    Seq.slice_slice rest1 1 (Seq.length rest1) 2 (Seq.length rest2);
+    Seq.slice_slice m 4 (Seq.length m) (40 + sid) (Seq.length b)
+#pop-options
+
+/// A ServerHello that the P3 reader reads and no receiver rule rejects is of
+/// kind server_hello: its Random is not the HelloRetryRequest value.
+let lemma_server_hello_kind (m: t_Slice u8)
+  : Lemma (requires Core_models.Option.Option_Some? (P3.read m) /\
+                    (Core_models.Option.Option_Some?._0 (P3.read m)).P3.f_client == false /\
+                    ~(P3.receiver_must_reject (Core_models.Option.Option_Some?._0 (P3.read m))))
+          (ensures v (kind m) == 2)
+  = lemma_read_whole m
+
+/// A message the P3 readers of EncryptedExtensions, Certificate,
+/// CertificateVerify and Finished accept is one whole message of that type.
+let lemma_body_whole (m: t_Slice u8) (t: u8)
+  : Lemma (requires Core_models.Option.Option_Some? (P3.handshake_body m t) /\ v t <> 2)
+          (ensures whole m /\ v (kind m) == v t)
+  = P3.lemma_uint24_header m
+
+/// The kind of a whole message that is not a server_hello is its type byte.
+let lemma_kind_type (m: t_Slice u8)
+  : Lemma (requires Seq.length m >= 4 /\ v (Seq.index m 0) <> 2)
+          (ensures v (kind m) == v (Seq.index m 0))
+  = ()
+
+#push-options "--z3rlimit 30"
+/// Bytes after a complete message do not change its length.
+let lemma_message_length_append (a m: t_Slice u8)
+  : Lemma (requires Core_models.Option.Option_Some? (message_length a) /\
+                    Seq.length a + Seq.length m <= max_usize)
+          (ensures message_length (Seq.append a m) == message_length a)
+  = let am = Seq.append a m in
+    P3.lemma_uint24_header a;
+    P3.lemma_uint24_header am;
+    assert (Seq.index am 1 == Seq.index a 1 /\ Seq.index am 2 == Seq.index a 2 /\
+            Seq.index am 3 == Seq.index a 3)
+#pop-options
+
+#push-options "--fuel 1 --ifuel 1 --z3rlimit 40"
+/// Walking `a` then `m` is walking their concatenation (client).
+let rec lemma_run_client_append (s: t_ClientState) (a m: t_Slice u8)
+  : Lemma (requires Seq.length a + Seq.length m <= max_usize)
+          (ensures (match run_client s a with
+                    | Core_models.Option.Option_Some s1 ->
+                      run_client s (Seq.append a m) == run_client s1 m
+                    | _ -> True))
+          (decreases Seq.length a)
+  = let am = Seq.append a m in
+    if Seq.length a = 0 then assert (Seq.equal am m)
+    else match message_length a with
+    | Core_models.Option.Option_None -> ()
+    | Core_models.Option.Option_Some n ->
+      lemma_message_length_append a m;
+      assert (Seq.equal (Seq.slice am 0 (v n)) (Seq.slice a 0 (v n)));
+      let rest = Seq.slice a (v n) (Seq.length a) in
+      assert (Seq.equal (Seq.slice am (v n) (Seq.length am)) (Seq.append rest m));
+      match client_step s (kind (Seq.slice a 0 (v n))) with
+      | Core_models.Option.Option_None -> ()
+      | Core_models.Option.Option_Some next -> lemma_run_client_append next rest m
+
+/// As `lemma_run_client_append`, for the server.
+let rec lemma_run_server_append (s: t_ServerState) (a m: t_Slice u8)
+  : Lemma (requires Seq.length a + Seq.length m <= max_usize)
+          (ensures (match run_server s a with
+                    | Core_models.Option.Option_Some s1 ->
+                      run_server s (Seq.append a m) == run_server s1 m
+                    | _ -> True))
+          (decreases Seq.length a)
+  = let am = Seq.append a m in
+    if Seq.length a = 0 then assert (Seq.equal am m)
+    else match message_length a with
+    | Core_models.Option.Option_None -> ()
+    | Core_models.Option.Option_Some n ->
+      lemma_message_length_append a m;
+      assert (Seq.equal (Seq.slice am 0 (v n)) (Seq.slice a 0 (v n)));
+      let rest = Seq.slice a (v n) (Seq.length a) in
+      assert (Seq.equal (Seq.slice am (v n) (Seq.length am)) (Seq.append rest m));
+      match server_step s (kind (Seq.slice a 0 (v n))) with
+      | Core_models.Option.Option_None -> ()
+      | Core_models.Option.Option_Some next -> lemma_run_server_append next rest m
+#pop-options
+
+#push-options "--fuel 2 --ifuel 1 --z3rlimit 30"
+/// One whole message is one step of the relation.
+let lemma_run_client_one (s: t_ClientState) (m: t_Slice u8)
+  : Lemma (requires whole m)
+          (ensures run_client s m == client_step s (kind m))
+  = assert (Seq.equal (Seq.slice m 0 (Seq.length m)) m)
+
+let lemma_run_server_one (s: t_ServerState) (m: t_Slice u8)
+  : Lemma (requires whole m)
+          (ensures run_server s m == server_step s (kind m))
+  = assert (Seq.equal (Seq.slice m 0 (Seq.length m)) m)
+
+/// One whole message is one message.
+let lemma_messages_one (m: t_Slice u8)
+  : Lemma (requires whole m)
+          (ensures messages_length m (mk_usize 1) ==
+                   Core_models.Option.Option_Some (mk_usize (Seq.length m)))
+  = assert (Seq.length (Seq.slice m (Seq.length m) (Seq.length m)) == 0)
+#pop-options
+
+#push-options "--fuel 1 --ifuel 1 --z3rlimit 40"
+/// The first `k` messages of `a`, then the first `j` of `m`, are the first
+/// `k + j` messages of their concatenation.
+let rec lemma_messages_append (a m: t_Slice u8) (k j: usize) (la lm: usize)
+  : Lemma (requires messages_length a k == Core_models.Option.Option_Some la /\
+                    v la == Seq.length a /\
+                    messages_length m j == Core_models.Option.Option_Some lm /\
+                    Seq.length a + Seq.length m <= max_usize /\ v k + v j <= max_usize)
+          (ensures messages_length (Seq.append a m) (k +! j) ==
+                   Core_models.Option.Option_Some (la +! lm))
+          (decreases v k)
+  = let am = Seq.append a m in
+    if v k = 0 then assert (Seq.equal am m)
+    else match message_length a with
+    | Core_models.Option.Option_None -> ()
+    | Core_models.Option.Option_Some n ->
+      lemma_message_length_append a m;
+      let rest = Seq.slice a (v n) (Seq.length a) in
+      assert (Seq.equal (Seq.slice am (v n) (Seq.length am)) (Seq.append rest m));
+      match messages_length rest (k -! mk_usize 1) with
+      | Core_models.Option.Option_None -> ()
+      | Core_models.Option.Option_Some r ->
+        lemma_messages_append rest m (k -! mk_usize 1) j r lm
+
+/// No complete message at the start of `b`: the receiver keeps it buffered.
+let lemma_message_length_none (b: t_Slice u8)
+  : Lemma (requires Seq.length b < 4 \/
+                    65536 * v (Seq.index b 1) + 256 * v (Seq.index b 2) + v (Seq.index b 3) >
+                      Seq.length b - 4)
+          (ensures message_length b == Core_models.Option.Option_None)
+  = if Seq.length b >= 4 then P3.lemma_uint24_header b
+
+#push-options "--fuel 1 --ifuel 1"
+let lemma_client_receive_none (s: t_ClientState) (b: t_Slice u8)
+  : Lemma (requires message_length b == Core_models.Option.Option_None)
+          (ensures client_receive s b == Core_models.Option.Option_Some (s, mk_usize 0))
+  = ()
+#pop-options
+
+#push-options "--fuel 1 --ifuel 1 --z3rlimit 40"
+/// `client_receive` on a whole message `m` and then `rest`: one step of the
+/// relation, with no key change after it, then the rest.
+let lemma_client_receive_cons (s s': t_ClientState) (m rest: t_Slice u8)
+  : Lemma (requires whole m /\ Seq.length m + Seq.length rest <= max_usize /\
+                    client_sends s == false /\ client_key_change s' == false /\
+                    client_step s (kind m) == Core_models.Option.Option_Some s')
+          (ensures (match client_receive s (Seq.append m rest), client_receive s' rest with
+                    | Core_models.Option.Option_Some (a, u), Core_models.Option.Option_Some (a', u') ->
+                      a == a' /\ v u == Seq.length m + v u'
+                    | Core_models.Option.Option_None, Core_models.Option.Option_None -> True
+                    | _ -> False))
+  = let b = Seq.append m rest in
+    lemma_message_length_append m rest;
+    assert (Seq.equal (Seq.slice b 0 (Seq.length m)) m);
+    assert (Seq.equal (Seq.slice b (Seq.length m) (Seq.length b)) rest)
+#pop-options
+
+/// The Transcript-Hash input at `point` of a transcript extended past the
+/// point's `context_messages` messages `a`.
+let lemma_context (a m: t_Slice u8) (point: t_TranscriptPoint)
+  : Lemma (requires messages_length a (context_messages point) ==
+                      Core_models.Option.Option_Some (mk_usize (Seq.length a)) /\
+                    Seq.length a + Seq.length m <= max_usize)
+          (ensures context (Seq.append a m) point == Core_models.Option.Option_Some a)
+  = lemma_messages_append a m (context_messages point) (mk_usize 0)
+      (mk_usize (Seq.length a)) (mk_usize 0);
+    assert (Seq.equal (Seq.slice (Seq.append a m) 0 (Seq.length a)) a)
+#pop-options
+
+#push-options "--fuel 1 --ifuel 1"
+/// One step of `all_offered` on a list whose first extension is complete.
+let lemma_all_offered_step (list: t_Slice u8)
+  : Lemma (requires Seq.length list >= 4 /\
+                    v (P3.uint16 (Seq.slice list 2 (Seq.length list))) <= Seq.length list - 4)
+          (ensures (let n = v (P3.uint16 (Seq.slice list 2 (Seq.length list))) in
+                    forall (offered: t_Slice u8).
+                      all_offered list offered <==>
+                      (P3.has offered (P3.uint16 list) /\
+                       all_offered (Seq.slice list (4 + n) (Seq.length list)) offered)))
+  = ()
+
+/// `all_offered` holds on an empty list.
+let lemma_all_offered_empty (list: t_Slice u8)
+  : Lemma (requires Seq.length list == 0) (ensures forall (offered: t_Slice u8). all_offered list offered)
+  = ()
+#pop-options
+
+/// The kept edges of both relations at concrete kinds (the HandshakeType
+/// values, RFC 8446:1344–1357), for callers outside this module.
+let lemma_edges ()
+  : Lemma (client_step ClientState_Start (mk_usize 1) == Core_models.Option.Option_Some ClientState_WaitSh /\
+           client_step ClientState_WaitSh (mk_usize 2) == Core_models.Option.Option_Some ClientState_WaitEe /\
+           client_step ClientState_WaitEe (mk_usize 8) == Core_models.Option.Option_Some ClientState_WaitCertCr /\
+           client_step ClientState_WaitCertCr (mk_usize 11) == Core_models.Option.Option_Some ClientState_WaitCv /\
+           client_step ClientState_WaitCv (mk_usize 15) == Core_models.Option.Option_Some ClientState_WaitFinished /\
+           client_step ClientState_WaitFinished (mk_usize 20) == Core_models.Option.Option_Some ClientState_RecvdFinished /\
+           client_step ClientState_RecvdFinished (mk_usize 20) == Core_models.Option.Option_Some ClientState_Connected /\
+           client_step ClientState_Connected (mk_usize 4) == Core_models.Option.Option_Some ClientState_Connected /\
+           server_step ServerState_Start (mk_usize 1) == Core_models.Option.Option_Some ServerState_Negotiated /\
+           server_step ServerState_Negotiated (mk_usize 2) == Core_models.Option.Option_Some ServerState_SentServerHello /\
+           server_step ServerState_SentServerHello (mk_usize 8) == Core_models.Option.Option_Some ServerState_SentEncryptedExtensions /\
+           server_step ServerState_SentEncryptedExtensions (mk_usize 11) == Core_models.Option.Option_Some ServerState_SentCertificate /\
+           server_step ServerState_SentCertificate (mk_usize 15) == Core_models.Option.Option_Some ServerState_SentCertificateVerify /\
+           server_step ServerState_SentCertificateVerify (mk_usize 20) == Core_models.Option.Option_Some ServerState_WaitFinished /\
+           server_step ServerState_WaitFinished (mk_usize 20) == Core_models.Option.Option_Some ServerState_Connected)
+  = ()
+"#))]
 pub(crate) fn context(transcript: &[u8], point: TranscriptPoint) -> Option<&[u8]> {
     match messages_length(transcript, context_messages(point)) {
         Option::None => None,
@@ -722,6 +1004,19 @@ pub(crate) mod tests {
         unoffered.extensions.extend_from_slice(&[0xfe, 0x0d, 0, 0]);
         assert!(server_hello_must_reject_given(&ch, &unoffered));
         assert!(all_offered(&sh.extensions, &ch.extensions));
+    }
+
+    /// The prefix is the RFC's description, byte for byte (RFC 8446:3850–3856,
+    /// 3877–3878).
+    #[test]
+    fn signature_prefix() {
+        let expected = [
+            [0x20u8; 64].as_slice(),
+            b"TLS 1.3, server CertificateVerify",
+            &[0],
+        ]
+        .concat();
+        assert_eq!(SERVER_SIGNATURE_PREFIX.as_slice(), expected.as_slice());
     }
 
     #[test]
