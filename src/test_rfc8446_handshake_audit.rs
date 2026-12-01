@@ -994,6 +994,59 @@ fn client_connected(
     })
 }
 
+fn post_handshake_row(case: String, rfc: &'static str, m: Vec<u8>) -> Row {
+    let spec_ok = spec::client_receive(C::Connected, &m).is_some();
+    let bertie = client_connected(|st| {
+        encrypt_with_application_keys(ContentType::Handshake, Bytes::from_slice(&m), st)
+            .unwrap()
+            .0
+    });
+    Row {
+        state: "client Connected (Client1)",
+        case,
+        rfc,
+        spec_ok,
+        bertie,
+        mapped: true,
+    }
+}
+
+/// Test: bertie's client ignores every handshake record after the
+/// handshake, whatever it carries (fails). Client::read returns Ok(None) for
+/// any decrypted handshake content without reading it.
+#[test]
+fn deviation_client_ignores_post_handshake_messages() {
+    let mut rows = Vec::new();
+    for k in KINDS {
+        if k == spec::KEY_UPDATE as usize {
+            continue;
+        }
+        let rfc = match k {
+            1 => "1383–1386, 1530–1532",
+            4 => "4053–4057 (allowed)",
+            13 => "4211–4214",
+            _ => "1383–1386",
+        };
+        rows.push(post_handshake_row(
+            format!("{} after the handshake", kind_name(k)),
+            rfc,
+            sample(k),
+        ));
+    }
+    rows.push(post_handshake_row(
+        "NewSessionTicket then a ServerHello in one record".into(),
+        "1383–1386",
+        [sample(4), sample(2)].concat(),
+    ));
+    rows.push(post_handshake_row(
+        "first half of a NewSessionTicket (fragment)".into(),
+        "4335–4336 (allowed)",
+        sample(4)[..10].to_vec(),
+    ));
+    let deviations = report(&rows);
+    assert!(deviations.is_empty(), "{deviations:#?}");
+}
+
 /// Non-handshake records after the handshake: application data is read, a
 /// change_cipher_spec record is rejected. Both agree with the spec.
 #[test]
