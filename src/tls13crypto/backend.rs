@@ -140,7 +140,7 @@ pub(super) fn ecdsa_p256_sha256_sign(
     rng: &mut impl CryptoRng,
 ) -> Result<Vec<u8>, TLSError> {
     let sk = libcrux_ecdsa::p256::PrivateKey::try_from(sk).map_err(|_| INCORRECT_ARRAY_LENGTH)?;
-    libcrux_ecdsa::p256::rand::sign(EcDsaDigestAlgorithm::Sha256, input, &sk, rng)
+    non_hax::ecdsa_p256_sign(EcDsaDigestAlgorithm::Sha256, input, &sk, rng)
         .map_err(|_| CRYPTO_ERROR)
         .map(|s| {
             let (r, s) = s.as_bytes();
@@ -313,7 +313,7 @@ mod non_hax {
         }
     }
 
-    // Bridge the KEM's rand_core 0.10 API to Bertie's existing caller RNG.
+    // Bridge the rand_core 0.10 API of libcrux-kem and libcrux-ecdsa to Bertie's existing caller RNG.
     pub(super) struct KemRng<'a, R: CryptoRng>(pub(super) &'a mut R);
 
     impl<R: CryptoRng> rand_core::TryRng for KemRng<'_, R> {
@@ -343,5 +343,53 @@ mod non_hax {
         rng: &mut impl CryptoRng,
     ) -> Result<(libcrux_kem::Ss, libcrux_kem::Ct), libcrux_kem::Error> {
         pk.encapsulate(&mut KemRng(rng))
+    }
+
+    #[cfg(feature = "ecdsa-p256")]
+    pub(super) fn ecdsa_p256_sign(
+        hash: libcrux_ecdsa::DigestAlgorithm,
+        input: &[u8],
+        sk: &libcrux_ecdsa::p256::PrivateKey,
+        rng: &mut impl CryptoRng,
+    ) -> Result<libcrux_ecdsa::p256::Signature, libcrux_ecdsa::Error> {
+        libcrux_ecdsa::p256::rand::sign(hash, input, sk, &mut KemRng(rng))
+    }
+}
+
+#[cfg(all(test, feature = "ecdsa-p256"))]
+mod ecdsa_sign_tests {
+    use super::*;
+    use rand::{rngs::StdRng, SeedableRng};
+
+    const SK: [u8; 32] = [
+        0x23, 0x0c, 0xa2, 0x5a, 0x0a, 0xb6, 0x2b, 0xbe, 0x4b, 0xf3, 0x2a, 0x37, 0x88, 0xbe, 0x3e,
+        0xd8, 0x67, 0x7c, 0x48, 0x8d, 0x2b, 0x36, 0x9b, 0x91, 0x66, 0x4a, 0x7b, 0x3a, 0xbe, 0xbb,
+        0x4f, 0x4a,
+    ];
+    const MSG: &[u8] = b"bertie-tls ECDSA P-256 regression";
+    // `r || s` produced by libcrux-ecdsa 0.0.3 (main d8344ee) for SK, MSG and StdRng seed 0x5eed.
+    const EXPECTED: [u8; 64] = [
+        0xb1, 0xc6, 0x05, 0xb9, 0x11, 0x89, 0x6b, 0x7a, 0x18, 0x7c, 0xb0, 0x17, 0x7b, 0xbb, 0x1b,
+        0x41, 0x0d, 0xe0, 0x62, 0x99, 0x42, 0x17, 0x7a, 0xad, 0xd4, 0x35, 0xf5, 0xcf, 0x8c, 0x6c,
+        0x57, 0x7f, 0xfe, 0x53, 0xad, 0xcc, 0x91, 0xda, 0x2e, 0x9b, 0x8a, 0x70, 0xa0, 0xb2, 0xd5,
+        0xfa, 0x30, 0x82, 0xaa, 0x2d, 0xf7, 0x96, 0x21, 0x69, 0x34, 0x6c, 0x9f, 0xbd, 0x8e, 0xaa,
+        0x3c, 0x87, 0xaa, 0xf6,
+    ];
+
+    #[test]
+    fn signature_bytes_match_previous_libcrux_ecdsa() {
+        let sk: libcrux_ecdsa::p256::PrivateKey = SK[..].try_into().unwrap();
+        let mut rng = StdRng::seed_from_u64(0x5eed);
+        let raw =
+            non_hax::ecdsa_p256_sign(EcDsaDigestAlgorithm::Sha256, MSG, &sk, &mut rng).unwrap();
+        let (r, s) = raw.as_bytes();
+        assert_eq!([&r[..], &s[..]].concat(), EXPECTED);
+
+        let mut rng = StdRng::seed_from_u64(0x5eed);
+        let sig = ecdsa_p256_sha256_sign(MSG, &SK, &mut rng).unwrap();
+        assert_eq!(sig, EXPECTED);
+
+        let pk = sk.public_key().unwrap().0;
+        assert!(ecdsa_p256_sha256_verify(MSG, EXPECTED, &pk).is_ok());
     }
 }
