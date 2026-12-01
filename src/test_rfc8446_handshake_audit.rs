@@ -1047,6 +1047,35 @@ fn deviation_client_ignores_post_handshake_messages() {
     assert!(deviations.is_empty(), "{deviations:#?}");
 }
 
+/// Test: bertie's client accepts a KeyUpdate after the handshake without
+/// updating its receiving keys or answering an update request (fails). The
+/// configuration excludes KeyUpdate, so the relation rejects it; the RFC edge
+/// would require the key change (4233–4234) and, for update_requested, a
+/// KeyUpdate in reply (4250–4253); a request_update other than 0 or 1 is an
+/// illegal_parameter (4246–4248).
+#[test]
+fn deviation_client_ignores_key_update() {
+    let rows = [
+        post_handshake_row(
+            "KeyUpdate update_not_requested".into(),
+            "4225–4234",
+            [24u8, 0, 0, 1, 0].to_vec(),
+        ),
+        post_handshake_row(
+            "KeyUpdate update_requested".into(),
+            "4225–4234, 4250–4253",
+            [24u8, 0, 0, 1, 1].to_vec(),
+        ),
+        post_handshake_row(
+            "KeyUpdate request_update = 7".into(),
+            "4246–4248",
+            [24u8, 0, 0, 1, 7].to_vec(),
+        ),
+    ];
+    let deviations = report(&rows);
+    assert!(deviations.is_empty(), "{deviations:#?}");
+}
+
 /// Non-handshake records after the handshake: application data is read, a
 /// change_cipher_spec record is rejected. Both agree with the spec.
 #[test]
