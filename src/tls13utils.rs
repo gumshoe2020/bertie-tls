@@ -518,6 +518,17 @@ impl Bytes {
     /// Generate `len` bytes of `0`.
     #[hax_lib::pv_constructor]
     #[hax_lib::ensures(|result| result.0.len() == len)]
+    // The contents, as a lemma a proof calls explicitly: a postcondition would
+    // reach every caller's context (the key schedule calls this often).
+    #[cfg_attr(
+        hax,
+        hax_lib::fstar::after(
+            interface,
+            "val lemma_zeroes (len: usize)
+  : Lemma ((impl_17__zeroes len).Bertie_tls.Tls13utils.Byte_types._0._0 == Seq.create (v len) (mk_u8 0))"
+        )
+    )]
+    #[cfg_attr(hax, hax_lib::fstar::after("let lemma_zeroes (len: usize) = ()"))]
     pub(crate) fn zeroes(len: usize) -> Bytes {
         Bytes(vec![U8(0); len])
     }

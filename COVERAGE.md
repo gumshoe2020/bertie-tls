@@ -204,6 +204,36 @@ from `6cd799d` with no exception: proven rose from 4,285 of 5,248 lines to
 Functional lines rose from 894 to 1,059 (functional, own code only: 165 to
 167). The spec file stays reported as not shipped.
 
+## RFC 8446 record layer (P4)
+
+`src/tls13formats/rfc8446_record_spec.rs` specifies the record layer, RFC 8446 §5
+(TRUSTED.md, Specifications; it is reported as not shipped). Units with
+functional (RFC) contracts against it:
+
+- `derive_iv_ctr` (the spec nonce) and `padlen` (the spec's backward scan);
+- `encrypt_record_payload` and `decrypt_record_payload`: well-formed output and
+  receiver soundness, with the AEAD stated as equality with `aead_encrypt` /
+  `aead_decrypt` on the spec's nonce, inner plaintext and header;
+- `encrypt_handshake`, `decrypt_handshake`, `encrypt_data`, `decrypt_data`,
+  `decrypt_data_or_hs` and `encrypt_close_notify`: the record uses the state's
+  counter, which steps by exactly one;
+- `handshake_record`, `check_handshake_record`, `get_handshake_record`;
+- the checks `check_protected_content`, `check_alert_length`,
+  `check_plaintext_length`, plus the shared `record_header`.
+
+Supporting value contracts: `ContentType::try_from_u8` and the content type
+values 20–23; `Bytes::zeroes` contents as an explicit lemma (a postcondition
+slowed the key schedule's `derive_hk_handles`).
+
+On formal-coverage v1.13.3 the P4 proofs passed the recorded-floor ratchet from
+`a85902a` with no exception: proven rose from 4,324 of 5,287 lines to 4,334 of
+5,297 (81.79% to 81.82%; the new lines are `record_header` and the refactored
+record functions). Functional lines rose from 1,066 to 1,203 (functional, own
+code only: 167, unchanged). The same local measurement also counted
+`stream::client::BertieStream::start` (70 lines of socket I/O, not touched by P4)
+as tested instead of unverified, so tested went from 251 to 321 and unverified
+from 712 to 642; that change comes from the local test environment, not from P4.
+
 ## Meaning and limits
 
 “Proven” here sums the tool's `proven` and `proven-extracted` runtime categories;
@@ -351,7 +381,7 @@ python3 -m unittest discover -s /path/to/formal-coverage/ci/tests -v \
 For the local rebuilt toolchain, prefix verification with
 `BERTIE_DOCKER_TOOLS=/Users/gumshoe/src/bertie-toolchain`. It copies the project to
 `target/ci-logs/fstar/workspace`, fetches locked dependencies into a disposable
-cache, extracts frozen sources and checks twenty strict F* roots. No proof patch,
+cache, extracts frozen sources and checks twenty-one strict F* roots. No proof patch,
 admission, lax check or checked cache is used. The original upstream snapshots
 remain in git as historical artifacts; they are not inputs to this verification.
 

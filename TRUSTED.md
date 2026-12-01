@@ -254,6 +254,55 @@ random. For those, the proof uses the `defensive` reparse, which is part of the
 verified feature set. Without `defensive`, bertie would emit a malformed hello
 for those inputs.
 
+`src/tls13formats/rfc8446_record_spec.rs` (P4) is an executable specification of
+the record layer, RFC 8446 §5, in bertie's configuration (no 0-RTT, KeyUpdate or
+record_size_limit), compiled only for tests or `cfg(hax)`. It is a separate module
+so that its definitions stay out of other modules' solver context. It defines the
+per-record nonce (§5.3, byte by byte), readers for TLSPlaintext, TLSCiphertext and
+TLSInnerPlaintext (the backward scan over padding as structural recursion), the
+length limits, and for each structure `*_must_reject` and `*_well_formed`, each
+rule citing RFC lines. A decrypted TLSInnerPlaintext over 2^14+1 bytes is a
+receiver rejection (record_overflow, 4671–4673 with 4402–4405; the wider reading,
+Andrew 2026-11-30). Rules that need connection state (which record types are
+expected, unprotected change_cipher_spec, key changes, fragmentation and
+coalescing, sequence numbers across records) are listed in the source and are not
+part of it. miTLS (`src/tls` at the same commit) was a reference only; nothing is
+ported. It is checked against RFC 8448 §3 (the nonces from the printed IVs, all
+seven printed protected records and the two hello records;
+`test_rfc8446_record_audit.rs`) and against a deviation audit, with no deviation
+since #114. RFC 8448 protects its records with AES-128-GCM and bertie has only
+ChaCha20-Poly1305, so bertie's records are compared with the printed headers and
+lengths and with the AEAD of the spec's arguments under a test key, not byte for
+byte. bertie is stricter than the spec on legacy_record_version (it rejects 0x0301
+on a ClientHello record; an interop limitation, unchanged) and on the outer type
+of protected records. The spec is a strict F* root with full definitions and
+F*-only lemmas about its readers.
+
+**AEAD boundary.** The record contracts do not model the AEAD. They state that
+`encrypt_record_payload`'s encrypted_record equals `aead_encrypt(key, spec nonce,
+spec TLSInnerPlaintext, header)`, and that `decrypt_record_payload`'s result is
+what the spec reads from `aead_decrypt(key, spec nonce, encrypted_record,
+header)`. Whether `aead_encrypt` / `aead_decrypt` are a correct AEAD rests on the
+libcrux boundary below; the key and IV are taken as given (P2 ties
+`derive_aead_key_iv` to the key schedule).
+
+Functional (RFC) contracts proved against it (P4 M2):
+- `derive_iv_ctr` equals the spec nonce;
+- `encrypt_record_payload`: a well-formed TLSCiphertext whose encrypted_record is
+  the AEAD above of a well-formed TLSInnerPlaintext (content, type, padding);
+- `decrypt_record_payload`: no TLSCiphertext or TLSInnerPlaintext receiver rule
+  rejects the record, and the returned type and content are the spec's;
+- `padlen` is the spec's backward scan;
+- `encrypt_handshake`, `decrypt_handshake`, `encrypt_data`, `decrypt_data` and
+  `decrypt_data_or_hs` use the state's counter for the record and return the
+  state with that counter one higher and everything else unchanged (u64::MAX is
+  refused); `encrypt_close_notify` uses the counter;
+- `handshake_record` writes one well-formed handshake TLSPlaintext carrying the
+  input; `check_handshake_record` and `get_handshake_record` return the fragment
+  and consumed length the spec reads, with no receiver rule rejecting;
+- the #114 checks `check_protected_content`, `check_alert_length`,
+  `check_plaintext_length` and `check_record_length`.
+
 ## HKDF link to HACL* (assumed, approved by Andrew 2026-11-26)
 
 The only cryptographic postcondition in the backend:

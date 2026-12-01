@@ -97,3 +97,33 @@ pub enum ContentType {
     Handshake = 22,
     ApplicationData = 23,
 }
+
+/// Proof-only anchor (never compiled): hax places these F* lemmas after the
+/// generated `t_ContentType_cast_to_repr`.
+#[cfg(hax)]
+#[cfg_attr(
+    hax,
+    hax_lib::fstar::before(
+        interface,
+        r#"
+/// The wire values of the content types (RFC 8446:4375–4382), for callers
+/// that only see the interface.
+val lemma_content_type_values (x: t_ContentType)
+  : Lemma ((x == ContentType_Invalid ==> v (t_ContentType_cast_to_repr x) == 0) /\
+           (x == ContentType_ChangeCipherSpec ==> v (t_ContentType_cast_to_repr x) == 20) /\
+           (x == ContentType_Alert ==> v (t_ContentType_cast_to_repr x) == 21) /\
+           (x == ContentType_Handshake ==> v (t_ContentType_cast_to_repr x) == 22) /\
+           (x == ContentType_ApplicationData ==> v (t_ContentType_cast_to_repr x) == 23))
+    [SMTPat (t_ContentType_cast_to_repr x)]
+"#
+    )
+)]
+#[cfg_attr(
+    hax,
+    hax_lib::fstar::before(
+        r#"
+let lemma_content_type_values (x: t_ContentType) = ()
+"#
+    )
+)]
+fn content_type_values() {}
