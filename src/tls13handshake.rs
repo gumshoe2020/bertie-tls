@@ -961,3 +961,16 @@ mod signature_input_tests {
 ))]
 #[path = "test_client_rejects.rs"]
 mod test_client_rejects;
+
+// P5 M1 audit: a child module so that it reaches the state internals.
+#[cfg(all(
+    test,
+    feature = "client",
+    feature = "sha256",
+    feature = "chacha20poly1305",
+    feature = "x25519",
+    feature = "ecdsa-p256",
+    feature = "rsa"
+))]
+#[path = "test_rfc8446_handshake_audit.rs"]
+mod test_rfc8446_handshake_audit;

@@ -623,8 +623,28 @@ pub fn decrypt_data(
     ))
 }
 
-/// A record of content type `ct` under the application sender key of a
-/// cipher state, for the P5 handshake audit and the client rejects (tests only).
+/// A record of content type `ct` under the sender key of a handshake cipher
+/// state, for the P5 handshake audit (tests only).
+#[cfg(all(
+    test,
+    feature = "client",
+    feature = "sha256",
+    feature = "chacha20poly1305",
+    feature = "x25519",
+    feature = "ecdsa-p256",
+    feature = "rsa"
+))]
+pub(crate) fn encrypt_with_handshake_keys(
+    ct: ContentType,
+    payload: Bytes,
+    mut state: DuplexCipherStateH,
+) -> Result<(Bytes, DuplexCipherStateH), TLSError> {
+    let rec = encrypt_record_payload(&state.sender_key_iv, state.sender_counter, ct, payload, 0)?;
+    state.sender_counter += 1;
+    Ok((rec, state))
+}
+
+/// As `encrypt_with_handshake_keys`, under the application sender key.
 #[cfg(all(
     test,
     feature = "client",

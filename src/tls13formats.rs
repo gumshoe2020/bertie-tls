@@ -3884,6 +3884,22 @@ impl Transcript {
     }
 }
 
+/// The transcript bytes, for the P5 handshake audit (tests only).
+#[cfg(all(
+    test,
+    feature = "client",
+    feature = "sha256",
+    feature = "chacha20poly1305",
+    feature = "x25519",
+    feature = "ecdsa-p256",
+    feature = "rsa"
+))]
+impl Transcript {
+    pub(crate) fn bytes(&self) -> crate::std::vec::Vec<u8> {
+        self.transcript.0.declassify()
+    }
+}
+
 #[cfg(test)]
 mod psk_tests {
     use super::*;
