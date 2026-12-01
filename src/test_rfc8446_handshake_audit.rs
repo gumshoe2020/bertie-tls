@@ -1151,6 +1151,21 @@ fn server_hello_given_client_hello_controls() {
     assert_eq!(run.sh[38], 32);
 }
 
+/// Test: bertie's client accepts a ServerHello whose legacy_session_id_echo
+/// differs from the legacy_session_id it sent (fails).
+#[test]
+fn deviation_client_accepts_wrong_session_id_echo() {
+    let mut sh = client_run().sh;
+    sh[39] ^= 1;
+    let rows = [hello_pair_row(
+        "legacy_session_id_echo differs in one byte".into(),
+        "1720–1726",
+        sh,
+    )];
+    let deviations = report(&rows);
+    assert!(deviations.is_empty(), "{deviations:#?}");
+}
+
 // ---------------------------------------------------------------------------
 // Server.
 
