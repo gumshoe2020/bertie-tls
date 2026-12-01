@@ -108,6 +108,23 @@ fn check_server_flight(
     }
 }
 
+/// Check that the handshake content of a record received after the handshake
+/// is one or more complete NewSessionTicket messages, which bertie ignores
+/// (RFC 8446:4057). Any other message is unexpected (1383–1386): KeyUpdate
+/// and CertificateRequest are outside bertie's configuration. A message split
+/// across records is rejected, because `Client1` keeps no handshake buffer.
+#[cfg(feature = "client")]
+#[hax_lib::decreases(messages.len().to_int())]
+fn check_new_session_tickets(messages: &handshake_data::HandshakeData) -> Result<(), TLSError> {
+    let (message, rest) = messages.next_handshake_message()?;
+    message.as_handshake_message(HandshakeType::NewSessionTicket)?;
+    if rest.len() == 0 {
+        Ok(())
+    } else {
+        check_new_session_tickets(&rest)
+    }
+}
+
 #[cfg(feature = "client")]
 impl Client {
     /// Start a TLS handshake as client.
@@ -206,7 +223,10 @@ impl Client {
                     ContentType::ApplicationData => {
                         Ok((Some(AppData::new(hd)), Client::Client1(state, cipher1)))
                     }
-                    ContentType::Handshake => Ok((None, Client::Client1(state, cipher1))),
+                    ContentType::Handshake => {
+                        check_new_session_tickets(&handshake_data::HandshakeData(hd))?;
+                        Ok((None, Client::Client1(state, cipher1)))
+                    }
                     _ => Err(PARSE_FAILED),
                 }
             }
