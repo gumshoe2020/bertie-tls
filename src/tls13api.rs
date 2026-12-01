@@ -125,6 +125,59 @@ fn check_new_session_tickets(messages: &handshake_data::HandshakeData) -> Result
     }
 }
 
+/// Check that the ServerHello echoes the legacy_session_id bertie sent (RFC
+/// 8446:1720–1726). Not part of `parse_server_hello`, which also re-parses
+/// bertie's own ServerHello, where the echo is the client's session id.
+#[cfg(feature = "client")]
+fn check_session_id_echo(server_hello: &handshake_data::HandshakeData) -> Result<(), TLSError> {
+    let handshake_data::HandshakeData(sh) =
+        server_hello.as_handshake_message(HandshakeType::ServerHello)?;
+    // legacy_version (2 bytes) and random (32 bytes) come before the echo.
+    check(sh.len() >= 35)?;
+    let echo_len = length_u8_encoded(sh.raw_slice(34..sh.len()))?;
+    match check_eq_with_slice(&LEGACY_SESSION_ID, sh.as_raw(), 35, 35 + echo_len) {
+        Ok(()) => Ok(()),
+        Err(_) => Err(NEGOTIATION_MISMATCH),
+    }
+}
+
+/// Check that the ServerHello carries only extensions bertie's ClientHello
+/// offered and that a ServerHello may carry: supported_versions and key_share
+/// (RFC 8446:1988–1992, §4.2). Not part of `parse_server_hello`, which judges
+/// a ServerHello without knowing the ClientHello.
+#[cfg(feature = "client")]
+fn check_server_hello_extensions_offered(
+    server_hello: &handshake_data::HandshakeData,
+) -> Result<(), TLSError> {
+    let handshake_data::HandshakeData(sh) =
+        server_hello.as_handshake_message(HandshakeType::ServerHello)?;
+    // legacy_version (2 bytes) and random (32 bytes) come before the echo.
+    check(sh.len() >= 35)?;
+    let after_echo = 35 + length_u8_encoded(sh.raw_slice(34..sh.len()))?;
+    // cipher_suite (2), legacy_compression_method (1), extensions length (2).
+    check(sh.len() - after_echo >= 5)?;
+    check_offered_extension_types(sh.raw_slice(after_echo + 5..sh.len()))
+}
+
+/// Check that every extension in the list `extensions` is supported_versions
+/// (43) or key_share (51).
+#[cfg(feature = "client")]
+#[hax_lib::decreases(extensions.len().to_int())]
+fn check_offered_extension_types(extensions: &[U8]) -> Result<(), TLSError> {
+    if extensions.is_empty() {
+        Ok(())
+    } else if extensions.len() < 4 {
+        Err(PARSE_FAILED)
+    } else if !eq_slice(&[U8(0), U8(0x2b)], &extensions[0..2])
+        && !eq_slice(&[U8(0), U8(0x33)], &extensions[0..2])
+    {
+        Err(UNSUPPORTED)
+    } else {
+        let len = length_u16_encoded_slice(&extensions[2..extensions.len()])?;
+        check_offered_extension_types(&extensions[4 + len..extensions.len()])
+    }
+}
+
 #[cfg(feature = "client")]
 impl Client {
     /// Start a TLS handshake as client.
@@ -183,6 +236,8 @@ impl Client {
             Client::Client0(state, cipher_state) => {
                 let sf = get_handshake_record(handshake_bytes)?;
                 let (cipher1, cstate) = client_set_params(&sf, state, ks)?;
+                check_session_id_echo(&sf)?;
+                check_server_hello_extensions_offered(&sf)?;
                 let buf = handshake_data::HandshakeData::from(Bytes::new());
                 Ok((None, Client::ClientH(cstate, cipher_state, cipher1, buf)))
             }

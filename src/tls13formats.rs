@@ -1776,6 +1776,10 @@ fn client_hello_extensions(
     Ok(extensions)
 }
 
+/// The legacy_session_id bertie's ClientHello carries; a ServerHello must
+/// echo it (RFC 8446:1720–1726).
+pub(crate) const LEGACY_SESSION_ID: [U8; 32] = [U8(0); 32];
+
 // P3a M3: the ClientHello construction, split out of `client_hello` so
 // that its round-trip proof has a small context. `client_hello` adds the
 // defensive reparse; together they behave exactly as before.
@@ -1806,7 +1810,7 @@ fn build_client_hello(
     let compression_methods = bytes2(1, 0);
     // const version: &[U8; 2] = &[U8(3), U8(3)];
     // const compression_methods: &[U8; 2] = &[U8(1), U8(0)];
-    let legacy_session_id = encode_length_u8(&[U8(0); 32])?;
+    let legacy_session_id = encode_length_u8(&LEGACY_SESSION_ID)?;
     let ciphersuite = algorithms.ciphersuite()?;
     let cipher_suites = encode_length_u16(ciphersuite)?;
     let extensions = client_hello_extensions(algorithms, kem_pk, server_name)?;
