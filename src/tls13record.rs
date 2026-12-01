@@ -623,6 +623,27 @@ pub fn decrypt_data(
     ))
 }
 
+/// A record of content type `ct` under the application sender key of a
+/// cipher state, for the P5 handshake audit and the client rejects (tests only).
+#[cfg(all(
+    test,
+    feature = "client",
+    feature = "sha256",
+    feature = "chacha20poly1305",
+    feature = "x25519",
+    feature = "ecdsa-p256",
+    feature = "rsa"
+))]
+pub(crate) fn encrypt_with_application_keys(
+    ct: ContentType,
+    payload: Bytes,
+    st: DuplexCipherState1,
+) -> Result<(Bytes, DuplexCipherState1), TLSError> {
+    let DuplexCipherState1(ae, kiv, n, x, y, exp) = st;
+    let rec = encrypt_record_payload(&kiv, n, ct, payload, 0)?;
+    Ok((rec, DuplexCipherState1(ae, kiv, n + 1, x, y, exp)))
+}
+
 // Sealed with ChaCha20-Poly1305, bertie's only AEAD. A child module so that
 // the tests reach the private record functions.
 #[cfg(all(test, feature = "chacha20poly1305"))]
