@@ -116,7 +116,7 @@ if options.sub == "extract-fstar":
             "-**::non_hax::** -bertie_tls::stream::**",
             "fstar",
             "--interfaces",
-            "+** +!bertie_tls::tls13crypto::backend::** -bertie_tls::tls13keyscheduler::rfc8446_spec::** -bertie_tls::tls13formats::rfc8446_spec::** -bertie_tls::tls13formats::rfc8446_record_spec::**"
+            "+** +!bertie_tls::tls13crypto::backend::** -bertie_tls::tls13keyscheduler::rfc8446_spec::** -bertie_tls::tls13formats::rfc8446_spec::** -bertie_tls::tls13formats::rfc8446_record_spec::** -bertie_tls::tls13handshake::rfc8446_handshake_spec::**"
         ],
         cwd=".",
         env=hax_env,

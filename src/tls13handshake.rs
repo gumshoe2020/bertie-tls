@@ -16,6 +16,10 @@ use crate::{
     tls13utils::*,
 };
 
+// RFC 8446 handshake state-machine spec (P5): extracted for proofs, never shipped.
+#[cfg(any(test, hax))]
+pub(crate) mod rfc8446_handshake_spec;
+
 /* Handshake State Machine */
 /* We implement a simple linear state machine:
 PostClientHello -> PostServerHello -> PostCertificateVerify ->
