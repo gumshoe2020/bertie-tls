@@ -234,6 +234,40 @@ code only: 167, unchanged). The same local measurement also counted
 as tested instead of unverified, so tested went from 251 to 321 and unverified
 from 712 to 642; that change comes from the local test environment, not from P4.
 
+## RFC 8446 handshake state machine (P5)
+
+`src/tls13handshake/rfc8446_handshake_spec.rs` specifies the handshake state
+machine, RFC 8446 §2, §4, §4.4.1 and Appendix A.1/A.2 in bertie's configuration
+(TRUSTED.md, Specifications; it is reported as not shipped and is excluded from the
+ProVerif extraction). Units with functional (RFC) contracts against it:
+
+- client steps `put_server_hello` / `client_set_params`, `put_server_signature`,
+  `put_server_finished`, `get_client_finished` and `client_finish`; server steps
+  `put_client_hello`, `get_server_finished` and `put_client_finished` /
+  `server_finish`: transcript, spec state and §4.4.1 inputs, with the
+  CertificateVerify and Finished checks gating the step; `server_signature_input`
+  and the non-PSK arm of `compute_psk_binder_zero_rtt`;
+- tls13api: `Client::read_handshake`, `Client::read`, `Client::write`,
+  `Server::read_handshake`, `Server::read`, `Server::write`, `Server::close_notify`
+  (state mapping, rejection outside the relation, buffering), and the #116 checks
+  `check_server_flight`, `check_new_session_tickets`, `check_session_id_echo`,
+  `check_server_hello_extensions_offered`, `check_offered_extension_types`;
+- supporting: `Transcript::new` / `add` / `transcript_hash`,
+  `HandshakeData::concat` / `to_four` / `next_handshake_message`, and
+  `length_u24_encoded`'s error case.
+
+Not contracted: the steps that take the random generator (`build_client_hello`,
+`client_init`, `get_server_hello`, `get_server_signature*`, `server_init*`,
+`Client::connect`, `Server::accept`; hax limitation, TRUSTED.md).
+
+On formal-coverage v1.13.3 the P5 proofs passed the recorded-floor ratchet from
+`4e55b24` with no exception: proven rose from 4,413 of 5,385 lines to 4,421 of
+5,393 (81.95% to 81.98%; the new lines are in the rewritten #116 checks), tested
+stayed at 330 and unverified at 642. Functional lines rose from 1,203 to 1,416
+(functional, own code only: 167 to 171; the two categories combined, 1,370 to
+1,587). Proof SLoC rose from 3,985 to 4,757 (ratio 0.90 to 1.08, informational).
+The P5 spec module is not counted as shipped code.
+
 ## Meaning and limits
 
 “Proven” here sums the tool's `proven` and `proven-extracted` runtime categories;
@@ -381,7 +415,7 @@ python3 -m unittest discover -s /path/to/formal-coverage/ci/tests -v \
 For the local rebuilt toolchain, prefix verification with
 `BERTIE_DOCKER_TOOLS=/Users/gumshoe/src/bertie-toolchain`. It copies the project to
 `target/ci-logs/fstar/workspace`, fetches locked dependencies into a disposable
-cache, extracts frozen sources and checks twenty-one strict F* roots. No proof patch,
+cache, extracts frozen sources and checks twenty-two strict F* roots. No proof patch,
 admission, lax check or checked cache is used. The original upstream snapshots
 remain in git as historical artifacts; they are not inputs to this verification.
 

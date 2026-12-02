@@ -306,6 +306,71 @@ Functional (RFC) contracts proved against it (P4 M2):
 - the #114 checks `check_protected_content`, `check_alert_length`,
   `check_plaintext_length` and `check_record_length`.
 
+`src/tls13handshake/rfc8446_handshake_spec.rs` (P5) is an executable specification
+of the handshake state machine: RFC 8446 §2 Figure 1, the §4 message order, the
+§4.4.1 transcript, §4.6 (NewSessionTicket, KeyUpdate), the §5.1 key-change rule and
+Appendix A.1/A.2, restricted to bertie's configuration (one full handshake, (EC)DHE,
+server authenticated by certificate; no PSK, 0-RTT, HelloRetryRequest, client
+authentication or KeyUpdate). It is compiled only for tests or `cfg(hax)`, is a
+separate strict F* root with full definitions, and is excluded from the ProVerif
+extraction. It defines the client and server states, the restricted relations
+`client_step` / `server_step` as total functions over (state, message kind), the
+transcript walks `run_client` / `run_server`, record-level receipt
+(`client_receive` / `server_receive`: fragmentation, coalescing and the key-change
+rule), the change_cipher_spec and application-data rules, the §4.4.1
+Transcript-Hash inputs (`context`), the two ServerHello rules that need the
+ClientHello (`server_hello_must_reject_given`) and the CertificateVerify content
+prefix (`SERVER_SIGNATURE_PREFIX`, checked against the RFC's description by a test).
+Every kept edge and dropped branch cites RFC lines; miTLS and Tamarin were
+references only, nothing is ported. It is checked against RFC 8448 §3 (the
+Transcript-Hash at each §4.4.1 point, finished keys and verify_data) and a
+249-row transition matrix (`test_rfc8446_handshake_audit.rs`) with no deviation
+since #116. Seven rows are stricter than the spec and unchanged for interop:
+change_cipher_spec compatibility records (3) and a message split across records
+(4, including a NewSessionTicket in `Client1`).
+
+**Hash, HMAC and signature boundary.** The P5 contracts do not model these
+primitives. They state that the transcript bytes bertie passes to `hash` are the
+spec's §4.4.1 input, that the received Finished is accepted only when
+`hmac_verify(key, hash(spec input), verify_data)` succeeds, that bertie's own
+Finished is `hmac_tag(key, hash(spec input))`, and that the CertificateVerify is
+accepted only when `verify` succeeds over the 98-byte prefix and `hash(spec
+input)`. Whether these primitives are correct rests on the libcrux boundary above.
+The finished keys and the key schedule's use of the transcript hash are P2's.
+
+Functional (RFC) contracts proved against it (P5 M2):
+- client steps `put_server_hello` / `client_set_params`, `put_server_signature`,
+  `put_server_finished`, `get_client_finished` and `client_finish`; server steps
+  `put_client_hello`, `get_server_finished`, `put_client_finished` /
+  `server_finish`: each step's messages join the transcript in order, the spec
+  relation allows them from the mapped state, where the step derives keys the
+  transcript held afterwards is the §4.4.1 input it hashes, and the
+  CertificateVerify and Finished checks gate the step (`*_step` facts in
+  `tls13handshake.rs`);
+- `server_signature_input`: the RFC prefix then the digest;
+- `Transcript::new`, `add` and `transcript_hash`; `HandshakeData::concat`,
+  `to_four` and `next_handshake_message` (including when no complete message is
+  there); `length_u24_encoded`'s error case;
+- tls13api: `Client::read_handshake` keeps the state mapping (`client_inv`); in
+  `Client0` the ServerHello also passes the two hello-pair rules (D4, D5); in
+  `ClientH` the decrypted bytes join the buffer in order, the spec client accepts
+  the buffer record by record, and when the flight completes the transcript is the
+  old one, then the whole buffer, then the client Finished (D1);
+  `Client::read` accepts handshake content only when the spec client in CONNECTED
+  does (D2, D3) and application data only in CONNECTED; `Client::write` and the
+  `Server` methods only in their mapped states; `Server::read_handshake` keeps
+  `server_inv`; the #116 checks `check_server_flight`, `check_new_session_tickets`,
+  `check_session_id_echo`, `check_server_hello_extensions_offered` and
+  `check_offered_extension_types` against the spec.
+
+Not stated (a hax limitation): the steps that take the random
+generator (`build_client_hello`, `client_init`, `get_server_hello`,
+`get_server_signature*`, `server_init*`, `Client::connect`, `Server::accept`). hax
+0.4.2 names a `&mut impl CryptoRng` parameter's type differently in a postcondition
+than in the signature, and a named type parameter would change the ProVerif model's
+types. So the initial `Client0` and `ServerH` states are not proved to satisfy the
+state mapping; every later step is proved to preserve it.
+
 ## HKDF link to HACL* (assumed, approved by Andrew 2026-11-26)
 
 The only cryptographic postcondition in the backend:
