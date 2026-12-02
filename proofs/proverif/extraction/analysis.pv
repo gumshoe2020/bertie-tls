@@ -148,14 +148,14 @@ const KS_EMPTY: bertie_tls__tls13keyscheduler__key_schedule__t_TLSkeyscheduler.
 
 let Client(algs: bertie_tls__tls13crypto__algorithm_types__t_Algorithms) =
     in(c, server_name: bertie_tls__tls13utils__byte_types__t_Bytes);
-    new rng_client: impl_CryptoRng;
+    new rng_client: v_R;
     let ks_client = KS_EMPTY in
 
     let (client_ticket_o: Option, psk_o: Option)
         = (None(), None())
     in
 
-    let (rng_client: impl_CryptoRng, ks_client: bertie_tls__tls13keyscheduler__key_schedule__t_TLSkeyscheduler, client_init_out: bitstring)
+    let (rng_client: v_R, ks_client: bertie_tls__tls13keyscheduler__key_schedule__t_TLSkeyscheduler, client_init_out: bitstring)
         = bertie_tls__tls13handshake__client_init(algs,
                                               server_name,
                                               client_ticket_o,
@@ -212,11 +212,11 @@ let Server() =
     in(c, server_name: bertie_tls__tls13utils__byte_types__t_Bytes);
     get server_dbs(=server_name, db, algs) in
 
-    new rng_server: impl_CryptoRng;
+    new rng_server: v_R;
     let ks_server = KS_EMPTY in
     
     in(c, nch: bertie_tls__tls13formats__handshake_data__t_HandshakeData);
-    let (rng_server: impl_CryptoRng, ks_server: bertie_tls__tls13keyscheduler__key_schedule__t_TLSkeyscheduler, server_init_output: bitstring)
+    let (rng_server: v_R, ks_server: bertie_tls__tls13keyscheduler__key_schedule__t_TLSkeyscheduler, server_init_output: bitstring)
         = bertie_tls__tls13handshake__server_init(algs,
                                               nch,
                                               db,

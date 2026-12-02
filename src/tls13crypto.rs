@@ -300,11 +300,11 @@ pub(crate) fn sign_rsa(
        )"
     )
 )]
-pub(crate) fn sign(
+pub(crate) fn sign<R: CryptoRng>(
     algorithm: &SignatureScheme,
     sk: &Bytes,
     input: &Bytes,
-    rng: &mut impl CryptoRng,
+    rng: &mut R,
 ) -> Result<Bytes, TLSError> {
     match algorithm {
         #[cfg(feature = "ecdsa-p256")]
@@ -459,9 +459,9 @@ fn valid_rsa_exponent(e: Vec<u8>) -> bool {
        (kem_sk, kem_pk))"
     )
 )]
-pub(crate) fn kem_keygen(
+pub(crate) fn kem_keygen<R: CryptoRng>(
     alg: KemScheme,
-    rng: &mut impl CryptoRng,
+    rng: &mut R,
 ) -> Result<(KemSk, KemPk), TLSError> {
     match backend::kem_generate(alg, rng) {
         Ok((sk, pk)) => {
@@ -518,10 +518,10 @@ fn into_raw(alg: KemScheme, point: Bytes) -> Result<Bytes, TLSError> {
           (shared_secret, ct))"
     )
 )]
-pub(crate) fn kem_encap(
+pub(crate) fn kem_encap<R: CryptoRng>(
     alg: KemScheme,
     pk: &Bytes,
-    rng: &mut impl CryptoRng,
+    rng: &mut R,
 ) -> Result<(Bytes, Bytes), TLSError> {
     // event!(Level::DEBUG, "KEM Encaps with {alg:?}");
     // event!(Level::TRACE, "  pk:  {}", pk.as_hex());
@@ -604,6 +604,11 @@ impl Algorithms {
         }
     }
 
+    // P5: an accepted ciphersuite is not in PSK mode (the handshake proofs
+    // assume the enabled configuration).
+    #[hax_lib::ensures(|result| match result {
+        Ok(()) => (!self.psk_mode).to_prop(),
+        _ => true.to_prop() })]
     pub(crate) fn validate(&self) -> Result<(), TLSError> {
         if self.hash != HashAlgorithm::SHA256
             || self.aead != AeadAlgorithm::Chacha20Poly1305
@@ -667,6 +672,23 @@ impl Algorithms {
     }
 
     /// Returns `true` when using the PSK mode and `false` otherwise.
+    // The result, as a lemma a proof calls explicitly: a postcondition would
+    // reach every caller's context (P5 run 2 measured it tipping P4's
+    // `decrypt_record_payload`).
+    #[cfg_attr(
+        hax,
+        hax_lib::fstar::after(
+            interface,
+            "val lemma_psk_mode_field (self: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms)
+  : Lemma (impl_5__psk_mode self == self.Bertie_tls.Tls13crypto.Algorithm_types.f_psk_mode)"
+        )
+    )]
+    #[cfg_attr(
+        hax,
+        hax_lib::fstar::after(
+            "let lemma_psk_mode_field (self: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms) = ()"
+        )
+    )]
     pub fn psk_mode(&self) -> bool {
         self.psk_mode
     }

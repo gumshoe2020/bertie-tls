@@ -2931,7 +2931,7 @@ letfun bertie_tls__tls13crypto__sign(
          algorithm : bertie_tls__tls13crypto__algorithm_types__t_SignatureScheme,
          sk : bertie_tls__tls13utils__byte_types__t_Bytes,
          input : bertie_tls__tls13utils__byte_types__t_Bytes,
-         rng : impl_CryptoRng
+         rng : v_R
        ) =
        let hax_temp_output = (
          (extern__sign_inner(
@@ -3000,8 +3000,7 @@ fun bertie_tls__tls13crypto__verify(
 fun extern__kem_pk_from_sk(bertie_tls__tls13utils__byte_types__t_Bytes): bertie_tls__tls13utils__byte_types__t_Bytes.
 
 letfun bertie_tls__tls13crypto__kem_keygen(
-         alg : bertie_tls__tls13crypto__algorithm_types__t_KemScheme,
-         rng : impl_CryptoRng
+         alg : bertie_tls__tls13crypto__algorithm_types__t_KemScheme, rng : v_R
        ) =
        let hax_temp_output = (
          (new kem_sk: bertie_tls__tls13utils__byte_types__t_Bytes;
@@ -3015,7 +3014,7 @@ fun extern__kem_encapsulation(bertie_tls__tls13utils__byte_types__t_Bytes, berti
 letfun bertie_tls__tls13crypto__kem_encap(
          alg : bertie_tls__tls13crypto__algorithm_types__t_KemScheme,
          pk : bertie_tls__tls13utils__byte_types__t_Bytes,
-         rng : impl_CryptoRng
+         rng : v_R
        ) =
        let hax_temp_output = (
          (new shared_secret: bertie_tls__tls13utils__byte_types__t_Bytes;
@@ -4427,7 +4426,7 @@ letfun bertie_tls__tls13handshake__build_client_hello(
          server_name : bertie_tls__tls13utils__byte_types__t_Bytes,
          session_ticket : Option,
          psk : Option,
-         rng : impl_CryptoRng,
+         rng : v_R,
          ks : bertie_tls__tls13keyscheduler__key_schedule__t_TLSkeyscheduler
        ) =
        let tx = (
@@ -4436,13 +4435,13 @@ letfun bertie_tls__tls13handshake__build_client_hello(
          )
        ) in
        let client_random = (rust_primitives__hax__repeat(0, 32)) in
-       let (tmp0: impl_CryptoRng, tmp1: bitstring) = (
+       let (tmp0: v_R, tmp1: bitstring) = (
          rand_core__f_fill_bytes(rng, client_random)
        ) in
        let rng = (tmp0) in
        let client_random = (tmp1) in
        let wildcard16: bitstring = (()) in
-       let (tmp0: impl_CryptoRng, v_out: bitstring) = (
+       let (tmp0: v_R, v_out: bitstring) = (
          bertie_tls__tls13crypto__kem_keygen(
            bertie_tls__tls13crypto__impl_5__kem(ciphersuite), rng
          )
@@ -4965,12 +4964,12 @@ letfun bertie_tls__tls13handshake__client_init(
          sn : bertie_tls__tls13utils__byte_types__t_Bytes,
          tkt : Option,
          psk : Option,
-         rng : impl_CryptoRng,
+         rng : v_R,
          ks : bertie_tls__tls13keyscheduler__key_schedule__t_TLSkeyscheduler
        ) =
        let
          (
-           tmp0: impl_CryptoRng,
+           tmp0: v_R,
            tmp1: bertie_tls__tls13keyscheduler__key_schedule__t_TLSkeyscheduler,
            v_out: bitstring
          )
@@ -5346,17 +5345,17 @@ letfun bertie_tls__tls13handshake__put_client_hello(
 
 letfun bertie_tls__tls13handshake__get_server_hello(
          state : bertie_tls__tls13handshake__t_ServerPostClientHello,
-         rng : impl_CryptoRng,
+         rng : v_R,
          ks : bertie_tls__tls13keyscheduler__key_schedule__t_TLSkeyscheduler
        ) =
        let server_random = (rust_primitives__hax__repeat(0, 32)) in
-       let (tmp0: impl_CryptoRng, tmp1: bitstring) = (
+       let (tmp0: v_R, tmp1: bitstring) = (
          rand_core__f_fill_bytes(rng, server_random)
        ) in
        let rng = (tmp0) in
        let server_random = (tmp1) in
        let wildcard22: bitstring = (()) in
-       let (tmp0: impl_CryptoRng, v_out: bitstring) = (
+       let (tmp0: v_R, v_out: bitstring) = (
          bertie_tls__tls13crypto__kem_encap(
            accessor_bertie_tls__tls13crypto__algorithm_types__t_Algorithms_bertie_tls__tls13crypto__algorithm_types__f_kem(
              accessor_bertie_tls__tls13handshake__t_ServerPostClientHello_bertie_tls__tls13handshake__f_ciphersuite(
@@ -5557,8 +5556,7 @@ letfun bertie_tls__tls13handshake__get_server_hello(
        else bitstring_err().
 
 letfun bertie_tls__tls13handshake__get_server_signature_no_psk(
-         state : bertie_tls__tls13handshake__t_ServerPostServerHello,
-         rng : impl_CryptoRng
+         state : bertie_tls__tls13handshake__t_ServerPostServerHello, rng : v_R
        ) =
        let ee = bertie_tls__tls13formats__encrypted_extensions(
          accessor_bertie_tls__tls13handshake__t_ServerPostServerHello_bertie_tls__tls13handshake__f_ciphersuite(
@@ -5585,12 +5583,7 @@ letfun bertie_tls__tls13handshake__get_server_signature_no_psk(
        ) in let sigval = bertie_tls__tls13handshake__server_signature_input(
          transcript_hash
        ) in (
-         let
-           (
-             rng: impl_CryptoRng,
-             hoist29: bertie_tls__tls13utils__byte_types__t_Bytes
-           )
-          = (
+         let (rng: v_R, hoist29: bertie_tls__tls13utils__byte_types__t_Bytes) = (
            let bertie_tls__tls13crypto__algorithm_types__SignatureScheme_EcdsaSecp256r1Sha256(
 
            ) = bertie_tls__tls13crypto__impl_5__signature(
@@ -5598,12 +5591,7 @@ letfun bertie_tls__tls13handshake__get_server_signature_no_psk(
                state
              )
            ) in (
-             let
-               (
-                 tmp0: impl_CryptoRng,
-                 v_out: bertie_tls__tls13utils__byte_types__t_Bytes
-               )
-              = (
+             let (tmp0: v_R, v_out: bertie_tls__tls13utils__byte_types__t_Bytes) = (
                bertie_tls__tls13crypto__sign(
                  bertie_tls__tls13crypto__impl_5__signature(
                    accessor_bertie_tls__tls13handshake__t_ServerPostServerHello_bertie_tls__tls13handshake__f_ciphersuite(
@@ -5674,10 +5662,9 @@ letfun bertie_tls__tls13handshake__get_server_signature_no_psk(
        else bitstring_err().
 
 letfun bertie_tls__tls13handshake__get_server_signature(
-         state : bertie_tls__tls13handshake__t_ServerPostServerHello,
-         rng : impl_CryptoRng
+         state : bertie_tls__tls13handshake__t_ServerPostServerHello, rng : v_R
        ) =
-       let (rng: impl_CryptoRng, hax_temp_output: bitstring) = (
+       let (rng: v_R, hax_temp_output: bitstring) = (
          if
            core_models__ops__bit__f_not(
                bertie_tls__tls13crypto__impl_5__psk_mode(
@@ -5687,7 +5674,7 @@ letfun bertie_tls__tls13handshake__get_server_signature(
                )
              )
          then
-           (let (tmp0: impl_CryptoRng, v_out: bitstring) = (
+           (let (tmp0: v_R, v_out: bitstring) = (
               bertie_tls__tls13handshake__get_server_signature_no_psk(state, rng
               )
             ) in
@@ -5829,7 +5816,7 @@ letfun bertie_tls__tls13handshake__server_init_no_psk(
          algs : bertie_tls__tls13crypto__algorithm_types__t_Algorithms,
          ch : bertie_tls__tls13formats__handshake_data__t_HandshakeData,
          db : bertie_tls__server__server_db__t_ServerDB,
-         rng : impl_CryptoRng,
+         rng : v_R,
          ks : bertie_tls__tls13keyscheduler__key_schedule__t_TLSkeyscheduler
        ) =
        let
@@ -5846,7 +5833,7 @@ letfun bertie_tls__tls13handshake__server_init_no_psk(
        ) = hoist33 in (
          let
            (
-             tmp0: impl_CryptoRng,
+             tmp0: v_R,
              tmp1: bertie_tls__tls13keyscheduler__key_schedule__t_TLSkeyscheduler,
              v_out: bitstring
            )
@@ -5859,7 +5846,7 @@ letfun bertie_tls__tls13handshake__server_init_no_psk(
            cipher_hs: bertie_tls__tls13record__t_DuplexCipherStateH,
            st: bertie_tls__tls13handshake__t_ServerPostServerHello
          ) = hoist34 in (
-           let (tmp0: impl_CryptoRng, v_out: bitstring) = (
+           let (tmp0: v_R, v_out: bitstring) = (
              bertie_tls__tls13handshake__get_server_signature(st, rng)
            ) in
            let rng = (tmp0) in
@@ -5919,14 +5906,14 @@ letfun bertie_tls__tls13handshake__server_init(
          algs : bertie_tls__tls13crypto__algorithm_types__t_Algorithms,
          ch : bertie_tls__tls13formats__handshake_data__t_HandshakeData,
          db : bertie_tls__server__server_db__t_ServerDB,
-         rng : impl_CryptoRng,
+         rng : v_R,
          ks : bertie_tls__tls13keyscheduler__key_schedule__t_TLSkeyscheduler
        ) =
        let
          (
            (
              ks: bertie_tls__tls13keyscheduler__key_schedule__t_TLSkeyscheduler,
-             rng: impl_CryptoRng
+             rng: v_R
            ),
            hax_temp_output: bitstring
          )
@@ -5934,7 +5921,7 @@ letfun bertie_tls__tls13handshake__server_init(
          let (=false) = bertie_tls__tls13crypto__impl_5__psk_mode(algs) in (
            let
              (
-               tmp0: impl_CryptoRng,
+               tmp0: v_R,
                tmp1: bertie_tls__tls13keyscheduler__key_schedule__t_TLSkeyscheduler,
                v_out: bitstring
              )

@@ -42,7 +42,7 @@ pub(crate) fn uint16(b: &[u8]) -> usize {
 
 /// Big-endian uint24 at the start of `b`.
 #[hax_lib::requires(b.len() >= 3)]
-fn uint24(b: &[u8]) -> usize {
+pub(crate) fn uint24(b: &[u8]) -> usize {
     65536 * b[0] as usize + 256 * b[1] as usize + b[2] as usize
 }
 
@@ -297,7 +297,7 @@ pub(crate) fn read(bytes: &[u8]) -> Option<Hello> {
 }
 
 // RFC 8446:1753–1756, the HelloRetryRequest special Random.
-const RETRY_RANDOM: [u8; 32] = [
+pub(crate) const RETRY_RANDOM: [u8; 32] = [
     0xcf, 0x21, 0xad, 0x74, 0xe5, 0x9a, 0x61, 0x11, 0xbe, 0x1d, 0x8c, 0x02, 0x1e, 0x65, 0xb8, 0x91,
     0xc2, 0xa2, 0x11, 0x16, 0x7a, 0xbb, 0x8c, 0x5e, 0x07, 0x9e, 0x09, 0xe2, 0xc8, 0xa8, 0x33, 0x9c,
 ];
