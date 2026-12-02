@@ -45,3 +45,4 @@ accessor_bertie__server__t_ServerPubInfo_bertie__server__f_certificate accessor_
 accessor_bertie__server__t_ServerPubInfo_bertie__server__f_server_name accessor_bertie_tls__server__t_ServerPubInfo_bertie_tls__server__f_server_name  # 3214758
 accessor_bertie__tls13handshake__t_ClientPostClientFinished_bertie__tls13handshake__3 accessor_bertie_tls__tls13handshake__t_ClientPostClientFinished_bertie_tls__tls13handshake__3  # 3214758
 core__ops__bit__f_not core_models__ops__bit__f_not  # 647ad41 (pinned hax 0.4.2 emits core_models for core)
+impl_CryptoRng v_R  # P5 run 4: named generic <R: CryptoRng> on the rng-taking handshake and tls13crypto functions (hax prints v_R)

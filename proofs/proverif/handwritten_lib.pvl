@@ -1,11 +1,11 @@
 (* The terms defined in this file can not be extracted by hax at the
 moment, thus we provide them here.*)
 
-type impl_CryptoRng.
+type v_R.
 
 type std__collections__hash__map__t_HashMap_of_bitstring_bertie_tls__tls13utils__byte_types__t_Bytes_std__hash__random__t_RandomState.
 
-letfun rand_core__f_fill_bytes(rng: impl_CryptoRng, dest: bitstring) = new b: bitstring; (rng, b).
+letfun rand_core__f_fill_bytes(rng: v_R, dest: bitstring) = new b: bitstring; (rng, b).
 
 fun rust_primitives__hax__repeat(nat, nat): bitstring.
 

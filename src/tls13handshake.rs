@@ -139,6 +139,14 @@ let certificate_verify_checked (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_A
 // transcript, the spec state and the CertificateVerify/Finished gates, so a
 // step's postcondition is one opaque atom for callers that only pass it on.
 
+/// `build_client_hello`: the transcript is exactly the ClientHello bertie
+/// sent (A.1: START → WAIT_SH).
+[@@ "opaque_to_smt"]
+let client_hello_step (t: Bertie_tls.Tls13formats.t_Transcript)
+    (ch: Bertie_tls.Tls13formats.Handshake_data.t_HandshakeData) : prop =
+  txr t == Bertie_tls.Tls13formats.Handshake_data.hraw ch /\ ch_sent (txr t) /\
+  client_tx HS.ClientState_WaitSh (mk_usize 1) (txr t)
+
 /// `put_server_hello`: the ServerHello `sh` joins the transcript (WAIT_SH →
 /// WAIT_EE); the result is the HandshakeKeys input (RFC 8446:5178–5184).
 [@@ "opaque_to_smt"]
@@ -218,6 +226,31 @@ let client_hello_received_step (t: Bertie_tls.Tls13formats.t_Transcript)
   txr t == Bertie_tls.Tls13formats.Handshake_data.hraw ch /\
   server_tx HS.ServerState_Negotiated (mk_usize 1) (txr t)
 
+/// `get_server_hello`: the ServerHello bertie built joins the transcript
+/// (NEGOTIATED → sent ServerHello); the result is the HandshakeKeys input.
+[@@ "opaque_to_smt"]
+let server_hello_sent_step (t0 t1: Bertie_tls.Tls13formats.t_Transcript)
+    (sh: Bertie_tls.Tls13formats.Handshake_data.t_HandshakeData) : prop =
+  t1.Bertie_tls.Tls13formats.f_hash_algorithm == t0.Bertie_tls.Tls13formats.f_hash_algorithm /\
+  txr t1 == Seq.append (txr t0) (Bertie_tls.Tls13formats.Handshake_data.hraw sh) /\
+  (server_tx HS.ServerState_Negotiated (mk_usize 1) (txr t0) ==>
+     server_tx HS.ServerState_SentServerHello (mk_usize 2) (txr t1) /\
+     HS.context (txr t1) HS.TranscriptPoint_HandshakeKeys == Core_models.Option.Option_Some (txr t1))
+
+/// `get_server_signature`: EncryptedExtensions, Certificate and
+/// CertificateVerify bertie built join the transcript (→ sent
+/// CertificateVerify).
+[@@ "opaque_to_smt"]
+let server_auth_sent_step (t0 t1: Bertie_tls.Tls13formats.t_Transcript)
+    (ee sc scv: Bertie_tls.Tls13formats.Handshake_data.t_HandshakeData) : prop =
+  t1.Bertie_tls.Tls13formats.f_hash_algorithm == t0.Bertie_tls.Tls13formats.f_hash_algorithm /\
+  txr t1 == Seq.append (Seq.append (Seq.append (txr t0)
+              (Bertie_tls.Tls13formats.Handshake_data.hraw ee))
+              (Bertie_tls.Tls13formats.Handshake_data.hraw sc))
+              (Bertie_tls.Tls13formats.Handshake_data.hraw scv) /\
+  (server_tx HS.ServerState_SentServerHello (mk_usize 2) (txr t0) ==>
+     server_tx HS.ServerState_SentCertificateVerify (mk_usize 5) (txr t1))
+
 /// `get_server_finished`: the server Finished bertie built over the spec
 /// input joins the transcript (→ WAIT_FINISHED); the result is the
 /// ClientFinished input.
@@ -246,6 +279,16 @@ let client_finished_received_step (ha: Bertie_tls.Tls13crypto.Algorithm_types.t_
      HS.context (txr t1) HS.TranscriptPoint_Resumption == Core_models.Option.Option_Some (txr t1) /\
      finished_checked ha t0.Bertie_tls.Tls13formats.f_hash_algorithm cfk (txr t1)
        HS.TranscriptPoint_ClientFinished cf)
+
+/// `server_init`: the received ClientHello, then the ServerHello and the
+/// flight bertie sent, are the transcript of the spec server's WAIT_FINISHED.
+[@@ "opaque_to_smt"]
+let server_init_step (t: Bertie_tls.Tls13formats.t_Transcript)
+    (ch sh flight: Bertie_tls.Tls13formats.Handshake_data.t_HandshakeData) : prop =
+  txr t == Seq.append (Seq.append (Bertie_tls.Tls13formats.Handshake_data.hraw ch)
+             (Bertie_tls.Tls13formats.Handshake_data.hraw sh))
+             (Bertie_tls.Tls13formats.Handshake_data.hraw flight) /\
+  server_tx HS.ServerState_WaitFinished (mk_usize 6) (txr t)
 
 "#
     )
@@ -320,6 +363,12 @@ let lemma_hash_tx (t: Bertie_tls.Tls13formats.t_Transcript) (th: Bertie_tls.Tls1
 
 #push-options "--fuel 1 --ifuel 1"
 /// The empty transcript, before any message.
+let lemma_client_start (t: t_Slice u8)
+  : Lemma (requires Seq.length t == 0) (ensures client_tx HS.ClientState_Start (mk_usize 0) t)
+  = reveal_opaque (`%client_tx) (client_tx HS.ClientState_Start (mk_usize 0) t);
+    assert (HS.run_client HS.ClientState_Start t == Core_models.Option.Option_Some HS.ClientState_Start);
+    assert (HS.messages_length t (mk_usize 0) == Core_models.Option.Option_Some (mk_usize 0))
+
 let lemma_server_start (t: t_Slice u8)
   : Lemma (requires Seq.length t == 0) (ensures server_tx HS.ServerState_Start (mk_usize 0) t)
   = reveal_opaque (`%server_tx) (server_tx HS.ServerState_Start (mk_usize 0) t);
@@ -391,6 +440,15 @@ let lemma_server_held (s: HS.t_ServerState) (n: usize) (t: t_Slice u8) (point: H
           (ensures server_tx s n t ==> HS.context t point == Core_models.Option.Option_Some t)
   = lemma_server_context s n t Seq.empty point; Seq.append_empty_r t
 
+let lemma_kind_ch_written (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms) (m: t_Slice u8)
+    (cr sn gx: Bertie_tls.Tls13utils.Byte_types.t_Bytes)
+  : Lemma (requires Bertie_tls.Tls13formats.rfc (Bertie_tls.Tls13formats.client_hello_written algs m cr sn gx))
+          (ensures HS.whole m /\ HS.kind m == mk_usize 1 /\ ch_sent m)
+  = Bertie_tls.Tls13formats.rfc_elim (Bertie_tls.Tls13formats.client_hello_written algs m cr sn gx);
+    Bertie_tls.Tls13formats.reveal_read_hello m;
+    HS.lemma_read_whole m;
+    Rust_primitives.Integers.mk_int_v_lemma (HS.kind m)
+
 let lemma_kind_ch_sound (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms) (m: t_Slice u8)
     (cr sid sn gx: Bertie_tls.Tls13utils.Byte_types.t_Bytes)
   : Lemma (requires Bertie_tls.Tls13formats.rfc (Bertie_tls.Tls13formats.client_hello_sound algs m cr sid sn gx))
@@ -459,6 +517,25 @@ let lemma_signature_prefix ()
 // Step lemmas: each proves one step fact from the contracts of the functions
 // the step calls, in a small context, at the point where the step function
 // has every argument in scope.
+
+let lemma_client_hello_step (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms)
+    (t t': Bertie_tls.Tls13formats.t_Transcript)
+    (ch nch: Bertie_tls.Tls13formats.Handshake_data.t_HandshakeData)
+    (cr sn gx: Bertie_tls.Tls13utils.Byte_types.t_Bytes)
+  : Lemma (requires
+             Bertie_tls.Tls13formats.rfc (Bertie_tls.Tls13formats.client_hello_written algs
+               (Bertie_tls.Tls13formats.Handshake_data.hraw ch) cr sn gx) /\
+             Seq.length (txr t) == 0 /\ nch == ch /\
+             txr t' == Seq.append (txr t) (Bertie_tls.Tls13formats.Handshake_data.hraw nch))
+          (ensures client_hello_step t' nch)
+  = let m = Bertie_tls.Tls13formats.Handshake_data.hraw ch in
+    reveal_opaque (`%client_hello_step) (client_hello_step t' nch);
+    HS.lemma_edges ();
+    lemma_kind_ch_written algs m cr sn gx;
+    Seq.lemma_empty (txr t);
+    Seq.append_empty_l m;
+    lemma_client_start (txr t);
+    lemma_client_step HS.ClientState_Start HS.ClientState_WaitSh (mk_usize 0) (mk_usize 1) (txr t) m (txr t')
 
 let lemma_server_hello_step (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms)
     (t0 t1: Bertie_tls.Tls13formats.t_Transcript)
@@ -615,6 +692,51 @@ let lemma_client_hello_received_step (algs: Bertie_tls.Tls13crypto.Algorithm_typ
     lemma_server_start (txr t);
     lemma_server_step HS.ServerState_Start HS.ServerState_Negotiated (mk_usize 0) (mk_usize 1) (txr t) m (txr t')
 
+let lemma_server_hello_sent_step (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms)
+    (t0 t1: Bertie_tls.Tls13formats.t_Transcript)
+    (sh: Bertie_tls.Tls13formats.Handshake_data.t_HandshakeData)
+    (sr gy: Bertie_tls.Tls13utils.Byte_types.t_Bytes)
+  : Lemma (requires
+             Bertie_tls.Tls13formats.rfc (Bertie_tls.Tls13formats.server_hello_sound algs
+               (Bertie_tls.Tls13formats.Handshake_data.hraw sh) sr gy) /\
+             t1.Bertie_tls.Tls13formats.f_hash_algorithm == t0.Bertie_tls.Tls13formats.f_hash_algorithm /\
+             txr t1 == Seq.append (txr t0) (Bertie_tls.Tls13formats.Handshake_data.hraw sh))
+          (ensures server_hello_sent_step t0 t1 sh)
+  = let m = Bertie_tls.Tls13formats.Handshake_data.hraw sh in
+    reveal_opaque (`%server_hello_sent_step) (server_hello_sent_step t0 t1 sh);
+    HS.lemma_edges ();
+    lemma_kind_sh algs m sr gy;
+    lemma_server_step HS.ServerState_Negotiated HS.ServerState_SentServerHello (mk_usize 1) (mk_usize 2) (txr t0) m (txr t1);
+    lemma_server_held HS.ServerState_SentServerHello (mk_usize 2) (txr t1) HS.TranscriptPoint_HandshakeKeys
+
+let lemma_server_auth_sent_step (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms)
+    (t0 t1: Bertie_tls.Tls13formats.t_Transcript)
+    (ee sc scv: Bertie_tls.Tls13formats.Handshake_data.t_HandshakeData)
+    (cert sig: Bertie_tls.Tls13utils.Byte_types.t_Bytes)
+  : Lemma (requires
+             (let e = Bertie_tls.Tls13formats.Handshake_data.hraw ee in
+              let c = Bertie_tls.Tls13formats.Handshake_data.hraw sc in
+              let cv = Bertie_tls.Tls13formats.Handshake_data.hraw scv in
+              Bertie_tls.Tls13formats.encrypted_extensions_written e /\
+              Bertie_tls.Tls13formats.certificate_written c cert /\
+              Bertie_tls.Tls13formats.certificate_verify_written algs cv sig /\
+              t1.Bertie_tls.Tls13formats.f_hash_algorithm == t0.Bertie_tls.Tls13formats.f_hash_algorithm /\
+              txr t1 == Seq.append (Seq.append (Seq.append (txr t0) e) c) cv))
+          (ensures server_auth_sent_step t0 t1 ee sc scv)
+  = let e = Bertie_tls.Tls13formats.Handshake_data.hraw ee in
+    let c = Bertie_tls.Tls13formats.Handshake_data.hraw sc in
+    let cv = Bertie_tls.Tls13formats.Handshake_data.hraw scv in
+    let tee = Seq.append (txr t0) e in
+    let tc = Seq.append tee c in
+    reveal_opaque (`%server_auth_sent_step) (server_auth_sent_step t0 t1 ee sc scv);
+    HS.lemma_edges ();
+    lemma_kind_ee e;
+    lemma_kind_cert c cert;
+    lemma_kind_cv algs cv sig;
+    lemma_server_step HS.ServerState_SentServerHello HS.ServerState_SentEncryptedExtensions (mk_usize 2) (mk_usize 3) (txr t0) e tee;
+    lemma_server_step HS.ServerState_SentEncryptedExtensions HS.ServerState_SentCertificate (mk_usize 3) (mk_usize 4) tee c tc;
+    lemma_server_step HS.ServerState_SentCertificate HS.ServerState_SentCertificateVerify (mk_usize 4) (mk_usize 5) tc cv (txr t1)
+
 let lemma_server_finished_sent_step (ha: Bertie_tls.Tls13crypto.Algorithm_types.t_HashAlgorithm)
     (t0 t1: Bertie_tls.Tls13formats.t_Transcript) (sfk: Bertie_tls.Tls13utils.Byte_types.t_Bytes)
     (sf: Bertie_tls.Tls13formats.Handshake_data.t_HandshakeData)
@@ -729,12 +851,16 @@ pub struct ServerPostClientFinished(Random, Random, Algorithms, Handle, Transcri
 /* TLS 1.3 Client Side Handshake Functions */
 
 #[cfg(feature = "client")]
-fn build_client_hello(
+#[hax_lib::ensures(|result| match result {
+    Result::Ok((ch, _, st)) => fstar!("st._1 == ciphersuite /\\
+        (~(ciphersuite.Bertie_tls.Tls13crypto.Algorithm_types.f_psk_mode) ==> client_hello_step st._5 ch)"),
+    _ => true.to_prop() })]
+fn build_client_hello<R: CryptoRng>(
     ciphersuite: Algorithms,
     server_name: &Bytes,
     session_ticket: Option<Bytes>,
     psk: Option<Psk>,
-    rng: &mut impl CryptoRng,
+    rng: &mut R,
     ks: &mut TLSkeyscheduler,
 ) -> Result<
     (
@@ -757,6 +883,12 @@ fn build_client_hello(
     )?;
     let (nch, cipher0, tx_ch) =
         compute_psk_binder_zero_rtt(ciphersuite, client_hello, trunc_len, &psk, tx, ks)?;
+    #[cfg(all(hax, not(feature = "hax-pv")))]
+    hax_lib::fstar!(
+        "if not ciphersuite.Bertie_tls.Tls13crypto.Algorithm_types.f_psk_mode then
+           lemma_client_hello_step ciphersuite tx tx_ch client_hello nch
+             (Bertie_tls.Tls13utils.bytes (client_random <: t_Slice u8)) server_name kem_pk"
+    );
     Ok((
         nch,
         cipher0,
@@ -1155,12 +1287,16 @@ fn get_client_finished(
 // client_finish -> (encrypt_data | decrypt_data)*
 
 #[cfg(feature = "client")]
-pub fn client_init(
+#[hax_lib::ensures(|result| match result {
+    Result::Ok((ch, _, st)) => fstar!("st._1 == algs /\\
+        (~(algs.Bertie_tls.Tls13crypto.Algorithm_types.f_psk_mode) ==> client_hello_step st._5 ch)"),
+    _ => true.to_prop() })]
+pub fn client_init<R: CryptoRng>(
     algs: Algorithms,
     sn: &Bytes,
     tkt: Option<Bytes>,
     psk: Option<Psk>,
-    rng: &mut impl CryptoRng,
+    rng: &mut R,
     ks: &mut TLSkeyscheduler,
 ) -> Result<
     (
@@ -1323,9 +1459,12 @@ fn process_psk_binder_zero_rtt(
 // its largest query needs about 23 resource units alone and more in the
 // full module (measured), above the default 15.
 #[hax_lib::fstar::options("--z3rlimit 100")]
-fn get_server_hello(
+#[hax_lib::ensures(|result| match result {
+    Result::Ok((sh, _, st)) => fstar!("server_hello_sent_step state.f_transcript st.f_transcript sh"),
+    _ => true.to_prop() })]
+fn get_server_hello<R: CryptoRng>(
     state: ServerPostClientHello,
-    rng: &mut impl CryptoRng,
+    rng: &mut R,
     ks: &mut TLSkeyscheduler,
 ) -> Result<(HandshakeData, DuplexCipherStateH, ServerPostServerHello), TLSError> {
     let mut server_random = [0u8; 32];
@@ -1347,6 +1486,13 @@ fn get_server_hello(
         &gy,
     )?;
     let transcript = state.transcript.add(&sh)?;
+    #[cfg(all(hax, not(feature = "hax-pv")))]
+    hax_lib::fstar!(
+        "match Bertie_tls.Tls13formats.parse_server_hello state.f_ciphersuite sh with
+         | Core_models.Result.Result_Ok (sr, gy) ->
+           lemma_server_hello_sent_step state.f_ciphersuite state.f_transcript transcript sh sr gy
+         | _ -> ()"
+    );
     let transcript_hash = transcript.transcript_hash()?;
 
     // hax-issue: can't use mutating map here
@@ -1410,9 +1556,12 @@ fn get_rsa_signature(
     crate::tls13crypto::sign_rsa(sk, &pk.modulus, &pk.exponent, cert_scheme, sigval, rng)
 }
 
-fn get_server_signature_no_psk(
+#[hax_lib::ensures(|result| match result {
+    Result::Ok((ee, sc, scv, st)) => fstar!("server_auth_sent_step state.f_transcript st._6 ee sc scv"),
+    _ => true.to_prop() })]
+fn get_server_signature_no_psk<R: CryptoRng>(
     state: ServerPostServerHello,
-    rng: &mut impl CryptoRng,
+    rng: &mut R,
 ) -> Result<
     (
         HandshakeData,
@@ -1443,6 +1592,11 @@ fn get_server_signature_no_psk(
     })?;
     let scv = certificate_verify(&state.ciphersuite, &sig)?;
     let transcript = transcript.add(&scv)?;
+    #[cfg(all(hax, not(feature = "hax-pv")))]
+    hax_lib::fstar!(
+        "lemma_server_auth_sent_step state.f_ciphersuite state.f_transcript transcript ee sc scv
+           state.f_server.Bertie_tls.Server.f_cert sig"
+    );
     Ok((
         ee,
         sc,
@@ -1459,9 +1613,12 @@ fn get_server_signature_no_psk(
     ))
 }
 
-fn get_server_signature(
+#[hax_lib::ensures(|result| match result {
+    Result::Ok((ee, sc, scv, st)) => fstar!("server_auth_sent_step state.f_transcript st._6 ee sc scv"),
+    _ => true.to_prop() })]
+fn get_server_signature<R: CryptoRng>(
     state: ServerPostServerHello,
-    rng: &mut impl CryptoRng,
+    rng: &mut R,
 ) -> Result<
     (
         HandshakeData,
@@ -1545,12 +1702,16 @@ fn put_client_finished(
 // server_init -> (decrypt_zerortt)* | (encrypt_handshake | decrypt_handshake)* ->
 // server_finish -> (encrypt_data | decrypt_data)*
 
+#[hax_lib::ensures(|result| match result {
+    Result::Ok((sh, flight, _, _, _, st)) => fstar!("~(Bertie_tls.Tls13crypto.impl_5__psk_mode algs) ==>
+        server_init_step st._5 ch sh flight"),
+    _ => true.to_prop() })]
 #[allow(clippy::type_complexity)]
-pub fn server_init_no_psk(
+pub fn server_init_no_psk<R: CryptoRng>(
     algs: Algorithms,
     ch: &HandshakeData,
     db: ServerDB,
-    rng: &mut impl CryptoRng,
+    rng: &mut R,
     ks: &mut TLSkeyscheduler,
 ) -> Result<
     (
@@ -1569,15 +1730,36 @@ pub fn server_init_no_psk(
     let (ee, sc, scv, st) = get_server_signature(st, rng)?;
     let (sfin, cipher1, st) = get_server_finished(st, ks)?;
     let flight = ee.concat(&sc)?.concat(&scv)?.concat(&sfin)?;
+    #[cfg(all(hax, not(feature = "hax-pv")))]
+    hax_lib::fstar!(
+        "let c = Bertie_tls.Tls13formats.Handshake_data.hraw ch in
+         let s = Bertie_tls.Tls13formats.Handshake_data.hraw sh in
+         let e = Bertie_tls.Tls13formats.Handshake_data.hraw ee in
+         let a = Bertie_tls.Tls13formats.Handshake_data.hraw sc in
+         let b = Bertie_tls.Tls13formats.Handshake_data.hraw scv in
+         let f = Bertie_tls.Tls13formats.Handshake_data.hraw sfin in
+         let cs = Seq.append c s in
+         reveal_opaque (`%client_hello_received_step) client_hello_received_step;
+         reveal_opaque (`%server_hello_sent_step) server_hello_sent_step;
+         reveal_opaque (`%server_auth_sent_step) server_auth_sent_step;
+         reveal_opaque (`%server_finished_sent_step) server_finished_sent_step;
+         reveal_opaque (`%server_init_step) (server_init_step st._5 ch sh flight);
+         Seq.append_assoc cs (Seq.append (Seq.append e a) b) f;
+         Seq.append_assoc cs (Seq.append e a) b;
+         Seq.append_assoc cs e a"
+    );
     Ok((sh, flight, cipher0, cipher_hs, cipher1, st))
 }
 
+#[hax_lib::ensures(|result| match result {
+    Result::Ok((sh, flight, _, _, _, st)) => fstar!("server_init_step st._5 ch sh flight"),
+    _ => true.to_prop() })]
 #[allow(clippy::type_complexity)]
-pub fn server_init(
+pub fn server_init<R: CryptoRng>(
     algs: Algorithms,
     ch: &HandshakeData,
     db: ServerDB,
-    rng: &mut impl CryptoRng,
+    rng: &mut R,
     ks: &mut TLSkeyscheduler,
 ) -> Result<
     (

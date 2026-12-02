@@ -544,17 +544,27 @@ impl Client {
     /// When successful, the function returns a tuple with the first element the
     /// client hello record as bytes, and the [`Client`] state as the second element.
     /// If an error occurs, it returns a [`TLSError`].
-    pub fn connect(
+    #[hax_lib::ensures(|result| match result {
+        Ok((_, c)) => fstar!("Client_Client0? c /\\ client_inv c"),
+        _ => true.to_prop() })]
+    pub fn connect<R: CryptoRng>(
         ciphersuite: Algorithms,
         server_name: &Bytes,
         session_ticket: Option<Bytes>,
         psk: Option<Key>,
-        rng: &mut impl CryptoRng,
+        rng: &mut R,
         ks: &mut TLSkeyscheduler,
     ) -> Result<(Bytes, Self), TLSError> {
         ciphersuite.validate()?;
         let (client_hello, cipherstate0, client_state) =
             client_init(ciphersuite, server_name, session_ticket, psk, rng, ks)?;
+        #[cfg(all(hax, not(feature = "hax-pv")))]
+        hax_lib::fstar!(
+            "Bertie_tls.Tls13crypto.lemma_psk_mode_field ciphersuite;
+             reveal_opaque (`%H.client_hello_step)
+               (H.client_hello_step (H.ClientPostClientHello?._5 client_state) client_hello);
+             reveal_opaque (`%client_inv) (client_inv (Client_Client0 client_state cipherstate0))"
+        );
         let mut client_hello_record = handshake_record(client_hello)?;
         client_hello_record[2] = U8(0x01);
         Ok((
@@ -790,11 +800,14 @@ impl Server {
     /// and the new [`Server`] state as the third element.
     /// If an error occurs, it returns a [`TLSError`].
     #[requires(client_hello.len() >= 5)]
-    pub fn accept(
+    #[hax_lib::ensures(|result| match result {
+        Ok((_, _, s)) => fstar!("Server_ServerH? s /\\ server_inv s"),
+        _ => true.to_prop() })]
+    pub fn accept<R: CryptoRng>(
         ciphersuite: Algorithms,
         db: ServerDB,
         client_hello: &Bytes,
-        rng: &mut impl CryptoRng,
+        rng: &mut R,
         ks: &mut TLSkeyscheduler,
     ) -> Result<(Bytes, Bytes, Self), TLSError> {
         ciphersuite.validate()?;
@@ -806,6 +819,13 @@ impl Server {
         let ch = get_handshake_record(&ch_rec)?;
         let (server_hello, server_finished, cipher0, cipher_hs, cipher1, sstate) =
             server_init(ciphersuite, &ch, db, rng, ks)?;
+        #[cfg(all(hax, not(feature = "hax-pv")))]
+        hax_lib::fstar!(
+            "reveal_opaque (`%Bertie_tls.Tls13handshake.server_init_step)
+               (Bertie_tls.Tls13handshake.server_init_step
+                  (Bertie_tls.Tls13handshake.ServerPostServerFinished?._5 sstate) ch server_hello
+                  server_finished)"
+        );
         let sh_rec = handshake_record(server_hello)?;
         let (sf_rec, cipher_hs) = encrypt_handshake(server_finished, 0, cipher_hs)?;
         Ok((
