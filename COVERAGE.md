@@ -256,16 +256,21 @@ ProVerif extraction). Units with functional (RFC) contracts against it:
   `HandshakeData::concat` / `to_four` / `next_handshake_message`, and
   `length_u24_encoded`'s error case.
 
-Not contracted: the steps that take the random generator (`build_client_hello`,
-`client_init`, `get_server_hello`, `get_server_signature*`, `server_init*`,
-`Client::connect`, `Server::accept`; hax limitation, TRUSTED.md).
+- run 4: the steps that take the random generator, `build_client_hello`,
+  `client_init`, `get_server_hello`, `get_server_signature_no_psk`,
+  `get_server_signature`, `server_init_no_psk`, `server_init`, `Client::connect`
+  and `Server::accept` (the initial `Client0` / `ServerH` states satisfy the state
+  mapping), and `Algorithms::validate` (an accepted ciphersuite is not in PSK mode).
+  They take a named generator type `<R: CryptoRng>`; the ProVerif model renames the
+  type to match (TRUSTED.md, ProVerif model assumptions).
 
-On formal-coverage v1.13.3 the P5 proofs passed the recorded-floor ratchet from
-`4e55b24` with no exception: proven rose from 4,413 of 5,385 lines to 4,421 of
-5,393 (81.95% to 81.98%; the new lines are in the rewritten #116 checks), tested
-stayed at 330 and unverified at 642. Functional lines rose from 1,203 to 1,416
+On formal-coverage v1.13.3 the P5 proofs (runs 2 and 4) passed the recorded-floor
+ratchet from `4e55b24` with no exception: proven rose from 4,413 of 5,385 lines to
+4,421 of 5,393 (81.95% to 81.98%; the new lines are in the rewritten #116 checks),
+tested stayed at 330 and unverified at 642. Functional lines rose from 1,203 to 1,457
 (functional, own code only: 167 to 171; the two categories combined, 1,370 to
-1,587). Proof SLoC rose from 3,985 to 4,757 (ratio 0.90 to 1.08, informational).
+1,628; run 4 alone, at equal proven share: 1,587 to 1,628). Proof SLoC rose from
+3,985 to 4,928 (ratio 0.90 to 1.11, informational).
 The P5 spec module is not counted as shipped code.
 
 ## Meaning and limits
