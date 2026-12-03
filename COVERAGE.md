@@ -381,10 +381,20 @@ attributes gain lines (`hash_empty`: 4 runtime lines, 77 inline proof lines).
 never read (fixed on the bertie side in #105). A failing ratchet now says why no exception applied. No measurement
 change.
 
+**formal-coverage v1.14.0 (2026-12-03).** Counts the Rust standard library (core, alloc, std and the crates they
+ship with), all unverified, in a new `standard_library` section of the report and in the Shipped tree total. The
+coverage job installs `rust-src` so the standard library can be measured. Gates and the ratchet still use
+first-party totals only. On the same source and F* log, v1.14.0 gives `4389a3c` exactly the numbers v1.13.3
+recorded: 4,421 proven-extracted, 330 tested, 161 trusted and 481 unverified of 5,393 first-party security runtime
+lines (81.98% proven). It passed the recorded-floor ratchet with no exception. The Shipped tree now has 590,545 lines:
+5,393 first-party, 183,765 third-party and 401,387 standard library (rustc 1.100.1, aarch64-apple-darwin; the
+standard library count depends on the toolchain and target). Proven somewhere in the tree: 0.75%.
+
 ## Reproduction and pins
 
-- formal-coverage v1.13.3, public commit `ac32ffc1b09f9ee433c3f8ea608ffd00d3777fc6`.
-  All three shared CI actions pin this commit, which also pins the measurement tool.
+- formal-coverage v1.14.0, public commit `fa8b82130fe547eac8ca98da2d8b5e156a36b329`.
+  Both kit checkouts and all four shared CI actions pin this commit.
+  Install the active toolchain’s standard library sources with `rustup component add rust-src` before measuring.
 - ProVerif `2.05`, official source
   `https://bblanche.gitlabpages.inria.fr/proverif/proverif2.05.tar.gz`,
   SHA-256 `4871f53c32ab4a04669a060c4886ba5d9080496963fb980a9a62d2c429ceabc4`.
