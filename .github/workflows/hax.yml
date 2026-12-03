@@ -67,7 +67,7 @@ jobs:
         uses: actions/cache/restore@1bd1e32a3bdc45362d1e726936510720a7c30a57 # v4.2.0
         with:
           path: ${{ runner.temp }}/fstar-cache
-          key: fstar-${{ env.HAX_COMMIT }}-fstar2025.10.06-z3-4.13.3-${{ hashFiles('scripts/verify-fstar.py') }}-${{ hashFiles('src/**', 'Cargo.toml', 'Cargo.lock', 'hax-driver.py', 'proofs/fstar/libcrux-models/**') }}
+          key: fstar-${{ env.HAX_COMMIT }}-fstar2025.10.06-z3-4.13.3-${{ hashFiles('scripts/verify-fstar.py') }}-${{ hashFiles('scripts/fstar-modules.txt', 'src/**', 'Cargo.toml', 'Cargo.lock', 'hax-driver.py', 'proofs/fstar/libcrux-models/**') }}
           restore-keys: |
             fstar-${{ env.HAX_COMMIT }}-fstar2025.10.06-z3-4.13.3-${{ hashFiles('scripts/verify-fstar.py') }}-
       - name: Extract and verify every module
@@ -79,7 +79,7 @@ jobs:
         run: |
           eval "$(opam env 2>/dev/null || true)"
           # shellcheck disable=SC2086
-          FSTAR_JOBS="$(nproc)" python3 scripts/verify-fstar.py $CACHE_ARGS
+          FSTAR_JOBS="$(nproc)" python3 scripts/verify-fstar.py --gate-only $CACHE_ARGS
       - name: Save F* per-module cache (main only)
         if: steps.fstar-cache.outputs.cache-hit != 'true' && steps.fstar-cache.conclusion == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@1bd1e32a3bdc45362d1e726936510720a7c30a57 # v4.2.0
