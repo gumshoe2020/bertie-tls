@@ -24,15 +24,54 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'target/ci-logs/fstar'
 HAX_COMMIT = '5ccf89dd2e996c9f88f2267eaa2a64739c4ca41a'
-MODULES = ['Der.fst', 'Server.Server_db.fst', 'Server.fst', 'Tls13api.fst', 'Tls13cert.fst', 'Tls13crypto.Algorithm_types.fst', 'Tls13crypto.fst',
-           'Tls13formats.Wire_types.fst', 'Tls13formats.Handshake_data.fst', 'Tls13formats.Handshake_type.fst', 'Tls13formats.Rfc8446_spec.fst', 'Tls13formats.Rfc8446_record_spec.fst', 'Tls13formats.fst',
-           'Tls13handshake.Rfc8446_handshake_spec.fst', 'Tls13handshake.fst', 'Tls13keyscheduler.Key_names.fst',
-           'Tls13keyscheduler.Key_schedule.fst', 'Tls13keyscheduler.Rfc8446_spec.fst', 'Tls13keyscheduler.fst', 'Tls13record.fst',
-           'Tls13utils.Byte_types.fst', 'Tls13utils.fst']
+MODULES = (ROOT / 'scripts/fstar-modules.txt').read_text().splitlines()
+
+
+def selected_roots(path):
+    if path is None:
+        return MODULES
+    roots = path.read_text().splitlines()
+    if len(set(roots)) != len(roots) or set(roots) - set(MODULES):
+        raise ValueError('duplicate or unknown F* module in requested roots')
+    return roots
 
 
 def digest(p):
     return hashlib.sha256(p.read_bytes()).hexdigest()
+
+
+def tree_digest(directory):
+    """Bind file names and contents, independent of the installation prefix."""
+    result = hashlib.sha256()
+    for path in sorted(directory.rglob('*')):
+        if path.is_file():
+            result.update(os.fsencode(path.relative_to(directory)) + b'\0')
+            result.update(bytes.fromhex(digest(path)))
+    return result.hexdigest()
+
+
+def toolchain_identities(tools):
+    if tools:
+        tools = Path(tools)
+        dist = tools / 'fstar-bin-2025.10.06/fstar'
+        hax = tools / 'hax/cargo-hax'
+        installs = json.loads((tools / 'hax-install/.crates2.json').read_text())['installs']
+        expected = f'cargo-hax 0.4.2 (path+file:///tools/source/hax-{HAX_COMMIT}/cli/cargo-hax)'
+        if expected not in installs or digest(hax) != digest(tools / 'hax-install/bin/cargo-hax'):
+            raise ValueError('installed cargo-hax differs from pinned installation')
+    else:
+        dist = Path(shutil.which('fstar.exe')).resolve().parents[1]
+        hax = Path(shutil.which('cargo-hax')).resolve()
+        commit = subprocess.check_output(
+            ['git', '-C', os.environ['HAX_CORE_LIBS'], 'rev-parse', 'HEAD'], text=True).strip()
+        if commit != HAX_COMMIT:
+            raise ValueError('hax source checkout differs from installed Nix pin')
+    version = (dist / 'version.txt').read_text().strip()
+    if version != '2025.10.06':
+        raise ValueError('unexpected F* distribution version')
+    z3 = dist / 'lib/fstar/z3-4.13.3/bin/z3'
+    return dict(fstar=f'{version}@{tree_digest(dist)}', z3='4.13.3@' + digest(z3),
+                hax=f'0.4.2@{HAX_COMMIT}@{digest(hax)}@{tree_digest(hax.parent)}')
 
 
 def run(command, log, **kw):
@@ -74,7 +113,7 @@ def warm_cache(launch, includes, cache_dir):
     """
     flags = ['--cache_checked_modules', '--cache_dir', str(cache_dir)]
     inc = [x for i in includes for x in ('--include', i)]
-    roots = [f'fresh/Bertie_tls.{m}' for m in MODULES]
+    roots = MODULES
     dep_log = OUT / 'fstar-dep.txt'
     if launch(['fstar.exe', '--dep', 'full', *flags, *inc, *roots], dep_log):
         raise RuntimeError(f'F* dependency analysis failed; see {dep_log}')
@@ -92,7 +131,10 @@ def warm_cache(launch, includes, cache_dir):
             return
 
 
-def main(cache_dir=None):
+def main(cache_dir=None, modules_file=None, context=False, gate_only=False):
+    roots = selected_roots(modules_file)
+    if cache_dir and (context or modules_file is not None):
+        raise ValueError('receipt selection requires uncached verification')
     if OUT.exists():
         shutil.rmtree(OUT)
     OUT.mkdir(parents=True)
@@ -169,12 +211,22 @@ def main(cache_dir=None):
         return run(executable, log, cwd=OUT)
     if cache_dir:
         warm_cache(launch, includes, cache_dir)
-    def verify(suffix):
-        file = f'fresh/Bertie_tls.{suffix}'
+    def strict_command(file):
         command = ['fstar.exe']
         for inc in includes:
             command += ['--include', inc]
         command += [file]
+        return command
+    if context or modules_file is not None:
+        commands = [dict(file=file, command=strict_command(file)) for file in MODULES]
+        (OUT / 'commands.json').write_text(json.dumps(commands, indent=2) + '\n')
+        dep_log = OUT / 'dep.txt'
+        if launch(['fstar.exe', '--dep', 'full', *commands[0]['command'][1:-1], *MODULES], dep_log):
+            raise RuntimeError(f'F* dependency analysis failed; see {dep_log}')
+        identities = toolchain_identities(tools)
+        (OUT / 'toolchain.json').write_text(json.dumps(identities, indent=2) + '\n')
+    def verify(file):
+        command = strict_command(file)
         name = Path(file).name
         log = OUT / f'{name}.log'
         if not cache_dir:
@@ -196,9 +248,11 @@ def main(cache_dir=None):
     if jobs < 1:
         raise ValueError('FSTAR_JOBS must be at least 1')
     with ThreadPoolExecutor(max_workers=jobs) as pool:
-        modules = list(pool.map(verify, MODULES))
+        modules = list(pool.map(verify, roots))
     combined = OUT / 'fstar.log'
-    combined.write_bytes(b'\n'.join((OUT / f'Bertie_tls.{m}.log').read_bytes() for m in MODULES))
+    combined.write_bytes(b'\n'.join((OUT / (Path(m).name + '.log')).read_bytes() for m in roots))
+    if gate_only and not cache_dir:
+        return int(any(m['exit_code'] != 0 for m in modules))
     if cache_dir:
         print(f'cached run ({cache_dir}): pass/fail gate only, no coverage receipt written', file=sys.stderr)
         return int(any(m['exit_code'] != 0 for m in modules))
@@ -224,6 +278,9 @@ def parse_args():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--cache-dir', type=Path, default=None,
                         help='reuse and write F* .checked files here (gate only; writes no receipt)')
+    parser.add_argument('--modules-file', type=Path, help='strictly check only these full roots, one per line')
+    parser.add_argument('--context', action='store_true', help='emit dependency graph, commands and tool identities')
+    parser.add_argument('--gate-only', action='store_true', help='check without writing coverage evidence')
     return parser.parse_args()
 
 
@@ -232,4 +289,4 @@ if __name__ == '__main__':
     cache = args.cache_dir.resolve() if args.cache_dir else None
     if cache:
         cache.mkdir(parents=True, exist_ok=True)
-    sys.exit(main(cache))
+    sys.exit(main(cache, args.modules_file, args.context, args.gate_only))
