@@ -211,7 +211,7 @@ impl BertieStream<ServerState<TcpStream>> {
                         // alerts here are optional
                         eprintln!("Hello message was missing a key share.");
                     }
-                    _ => unimplemented!("unknown error {}", x),
+                    _ => self.write_all(&[21, 03, 03, 00, 02, 2, 40])?,
                 }
                 return Err(x.into());
             }
