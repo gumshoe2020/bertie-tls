@@ -383,8 +383,9 @@ change.
 
 ## Reproduction and pins
 
-- formal-coverage v1.13.3, public commit `ac32ffc1b09f9ee433c3f8ea608ffd00d3777fc6`.
-  All three shared CI actions pin this commit, which also pins the measurement tool.
+- formal-coverage v1.14.0, public commit `fa8b82130fe547eac8ca98da2d8b5e156a36b329`.
+  Both kit checkouts and all four shared CI actions pin this commit.
+  Install the active toolchain’s standard library sources with `rustup component add rust-src` before measuring.
 - ProVerif `2.05`, official source
   `https://bblanche.gitlabpages.inria.fr/proverif/proverif2.05.tar.gz`,
   SHA-256 `4871f53c32ab4a04669a060c4886ba5d9080496963fb980a9a62d2c429ceabc4`.
