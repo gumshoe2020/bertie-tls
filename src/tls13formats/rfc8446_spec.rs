@@ -498,7 +498,38 @@ let lemma_read_client_hello (m: t_Slice u8) (sid n: nat)
     assert (Seq.index rest1 0 == Seq.index b (s + 2 + n));
     assert (Seq.index (Seq.slice m 1 (Seq.length m)) 0 == Seq.index m 1);
     assert (Seq.index (Seq.slice m 1 (Seq.length m)) 1 == Seq.index m 2);
-    assert (Seq.index (Seq.slice m 1 (Seq.length m)) 2 == Seq.index m 3)
+    assert (Seq.index (Seq.slice m 1 (Seq.length m)) 2 == Seq.index m 3);
+    // Each value `read` computes on this shape, in the extraction's own terms and
+    // order. Without these steps the postcondition needed F*'s implicit query
+    // splitting on x86_64 and failed with aarch64 builds of the same F*/Z3.
+    let open Core_models.Ops.Range in
+    let len_m = Core_models.Slice.impl__len #u8 m in
+    let hdr = m.[ { f_start = mk_usize 1; f_end = len_m } <: t_Range usize ] in
+    assert (v (uint24 hdr) == Seq.length m - 4);
+    let b' = m.[ { f_start = mk_usize 4; f_end = len_m } <: t_Range usize ] in
+    assert (b' == b);
+    let sid_len:usize = cast (b'.[ mk_usize 34 ] <: u8) <: usize in
+    assert (v sid_len == sid);
+    let r = b'.[ { f_start = mk_usize 35 +! sid_len; f_end = Core_models.Slice.impl__len #u8 b' }
+                 <: t_Range usize ] in
+    assert (r == rest);
+    let n' = uint16 r in
+    assert (v n' == n);
+    let suites = r.[ { f_start = mk_usize 2; f_end = mk_usize 2 +! n' } <: t_Range usize ] in
+    assert (suites == Seq.slice b (37 + sid) (37 + sid + n));
+    let r1 = r.[ { f_start = mk_usize 2 +! n'; f_end = Core_models.Slice.impl__len #u8 r }
+                 <: t_Range usize ] in
+    assert (r1 == rest1);
+    let c:usize = cast (r1.[ mk_usize 0 ] <: u8) <: usize in
+    assert (v c == 1);
+    let compression = r1.[ { f_start = mk_usize 1; f_end = mk_usize 1 +! c } <: t_Range usize ] in
+    assert (compression == Seq.slice b (38 + sid + n) (39 + sid + n));
+    let r2 = r1.[ { f_start = mk_usize 1 +! c; f_end = Core_models.Slice.impl__len #u8 r1 }
+                  <: t_Range usize ] in
+    assert (r2 == rest2);
+    let list = r2.[ { f_start = mk_usize 2; f_end = Core_models.Slice.impl__len #u8 r2 }
+                    <: t_Range usize ] in
+    assert (list == client_hello_list b sid n)
 #pop-options
 
 #push-options "--fuel 1 --z3rlimit 30"
@@ -902,7 +933,23 @@ let lemma_read_certificate (m: t_Slice u8) (c: nat)
     assert (Seq.index list 0 == Seq.index b (1 + c));
     assert (Seq.index list 1 == Seq.index b (2 + c));
     assert (Seq.index list 2 == Seq.index b (3 + c));
-    Seq.slice_slice b (1 + c) (Seq.length b) 3 (Seq.length list)
+    Seq.slice_slice b (1 + c) (Seq.length b) 3 (Seq.length list);
+    // Each value `read_certificate` computes on this shape, in the extraction's
+    // own terms and order, as in `lemma_read_client_hello`.
+    let open Core_models.Ops.Range in
+    let context_len:usize = cast (b.[ mk_usize 0 ] <: u8) <: usize in
+    assert (v context_len == c);
+    let l:t_Slice u8 =
+      b.[ { f_start = mk_usize 1 +! context_len; f_end = Core_models.Slice.impl__len #u8 b }
+          <: t_Range usize ] in
+    assert (l == list);
+    assert (v (uint24 l) == Seq.length l - 3);
+    let entries:t_Slice u8 = l.[ { f_start = mk_usize 3; f_end = Core_models.Slice.impl__len #u8 l }
+                      <: t_Range usize ] in
+    assert (entries == Seq.slice b (4 + c) (Seq.length b));
+    let context:t_Slice u8 =
+      b.[ { f_start = mk_usize 1; f_end = mk_usize 1 +! context_len } <: t_Range usize ] in
+    assert (context == Seq.slice b 1 (1 + c))
 #pop-options
 
 /// A Certificate whose entries read and carry no illegal extension, with a
