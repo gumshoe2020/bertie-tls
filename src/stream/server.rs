@@ -341,3 +341,75 @@ fn read_file(file_name: &str) -> Result<Vec<u8>, BertieError> {
 
     Ok(buffer)
 }
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        format,
+        io::{Read, Write},
+        net::{TcpListener, TcpStream},
+        string::String,
+        thread, vec,
+        vec::Vec,
+    };
+
+    use crate::{
+        stream::{BertieError, BertieStream},
+        tls13crypto::SHA256_Chacha20Poly1305_EcdsaSecp256r1Sha256_X25519,
+        tls13utils::{INVALID_COMPRESSION_LIST, MISSING_KEY_SHARE, PROTOCOL_VERSION_ALERT},
+    };
+
+    const HANDSHAKE_FAILURE_ALERT: [u8; 7] = [21, 3, 3, 0, 2, 2, 40];
+
+    /// A handshake record holding a ClientHello with an empty body.
+    const EMPTY_CLIENT_HELLO_RECORD: [u8; 9] = [22, 3, 3, 0, 4, 1, 0, 0, 0];
+
+    fn asset(name: &str) -> String {
+        format!("{}/tests/assets/{name}", env!("CARGO_MANIFEST_DIR"))
+    }
+
+    /// Sends `record` to a stream server and returns the server's result
+    /// together with every byte the server wrote back.
+    fn server_result_for(record: &'static [u8]) -> (Result<(), BertieError>, Vec<u8>) {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let peer = thread::spawn(move || {
+            let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+            stream.write_all(record).unwrap();
+            let mut reply = vec![];
+            stream.read_to_end(&mut reply).unwrap();
+            reply
+        });
+
+        let (tcp_stream, _) = listener.accept().unwrap();
+        let mut server = BertieStream::server(
+            "localhost",
+            port,
+            tcp_stream,
+            SHA256_Chacha20Poly1305_EcdsaSecp256r1Sha256_X25519,
+            &asset("p256_cert.der"),
+            &asset("p256_key.der"),
+        )
+        .unwrap();
+        let result = server.connect(&mut rand::rng());
+        drop(server);
+        (result, peer.join().unwrap())
+    }
+
+    #[test]
+    fn unknown_handshake_error_sends_alert_and_returns_error() {
+        let (result, reply) = server_result_for(&EMPTY_CLIENT_HELLO_RECORD);
+
+        let code = match result {
+            Err(BertieError::TLS(code)) => code,
+            other => panic!("expected a TLS error, got {other:?}"),
+        };
+        assert!(![
+            INVALID_COMPRESSION_LIST,
+            PROTOCOL_VERSION_ALERT,
+            MISSING_KEY_SHARE
+        ]
+        .contains(&code));
+        assert_eq!(reply, HANDSHAKE_FAILURE_ALERT);
+    }
+}
