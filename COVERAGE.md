@@ -428,13 +428,13 @@ remain in git as historical artifacts; they are not inputs to this verification.
 
 - `hax.yml` (pass/fail gate) caches F*'s per-module `.checked` files. Pull requests may read the cache; only a
   push to `main` writes it. The key binds the hax commit, F* and Z3 versions, the hash of
-  `scripts/verify-fstar.py` and the hash of the extraction inputs (`src/**`, `Cargo.toml`, `Cargo.lock`,
+  `scripts/verify-fstar.py` and the combined hash of the root list and extraction inputs (`scripts/fstar-modules.txt`, `src/**`, `Cargo.toml`, `Cargo.lock`,
   `hax-driver.py`, `proofs/fstar/libcrux-models/**`), and F* re-checks any module whose own digest or
   whose dependencies' digests differ. hax extraction is never cached.
-- `coverage.yml` is never cached. formal-coverage v1.11.0 rejects `--cache_checked_modules`, any `.checked`
-  file in the receipt scope, and any module without its own fresh `Verified module:` line (F* prints that line
-  even when it loads a module from the cache), so cached results cannot be honest evidence.
-  `scripts/verify-fstar.py --cache-dir DIR` therefore writes no `fstar.log.evidence.json`.
+- Coverage freshly extracts on every run. Main strictly checks all roots and publishes their receipts
+  to `coverage-data`. A PR may reuse a receipt from its exact merge base when its dependency closure,
+  tool identities and command match. Protect writes to that branch and the main workflow/artifact chain.
+  F* `.checked` files are never coverage evidence.
 - `proverif.yml` also succeeds quickly on unrelated PRs. Its separate input policy covers Rust/workspace
   manifests, Cargo configuration/toolchain/build scripts, `hax-driver.py`, `proofs/proverif/**` (including
   handwritten libraries, extraction and expected results), `scripts/{install,check}-proverif`, both setup

@@ -39,3 +39,71 @@ class CacheDependencies(unittest.TestCase):
             self.assertIn('--cache_checked_modules', args)
             self.assertIn('--cache_dir', args)
             self.assertNotIn('--lax', args)
+
+
+class StrictSelection(unittest.TestCase):
+    def exercise(self, selected):
+        import json
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            out = root / 'target/ci-logs/fstar'
+            for directory in ('proofs/fstar/extraction', 'proofs/fstar/libcrux-models',
+                              'proofs/fstar/hacl-specs', 'core', 'rust_primitives', 'hax-lib'):
+                (root / directory).mkdir(parents=True)
+                (root / directory / 'Model.fst').touch()
+            (root / 'Cargo.lock').touch()
+            files = [str(p.relative_to(root)) for p in root.rglob('*') if p.is_file()]
+            path = root / 'selected' if selected is not None else None
+            if path:
+                path.write_text(''.join(m + '\n' for m in selected))
+            roots = []
+            extracts = []
+            def run(args, log, cwd):
+                if args[0] == 'bash':
+                    extracts.append(cwd)
+                    for m in verify.MODULES:
+                        (cwd / 'proofs/fstar/extraction' / Path(m).name).touch()
+                elif '--dep' in args:
+                    self.assertEqual(args[-len(verify.MODULES):], verify.MODULES)
+                else:
+                    roots.append(args[-1])
+                log.write_text(args[-1] + '\n')
+                return 0
+            env = {'HAX_CORE_LIBS': str(root), 'HAX_LIB_PROOFS': str(root / 'hax-lib'),
+                   'FSTAR_JOBS': '1'}
+            with patch.dict(verify.os.environ, env, clear=True), patch.object(verify, 'ROOT', root), \
+                    patch.object(verify, 'OUT', out), patch.object(verify, 'run', run), \
+                    patch.object(verify, 'toolchain_identities', return_value={}), \
+                    patch.object(verify.subprocess, 'check_output', return_value='\n'.join(files)):
+                self.assertEqual(verify.main(modules_file=path), 0)
+            wanted = verify.MODULES if path is None else selected
+            self.assertEqual(len(extracts), 1)
+            self.assertEqual(roots, wanted)
+            self.assertEqual((out / 'fstar.log').read_bytes(),
+                             b'\n'.join((r + '\n').encode() for r in wanted))
+            receipt = json.loads((out / 'fstar.log.evidence.json').read_text())
+            self.assertEqual([r['file'] for r in receipt['modules']], wanted)
+            self.assertIn('Cargo.lock', receipt['files'])
+            self.assertEqual(sorted(p.name for p in out.glob('*.fst.log')),
+                             sorted(Path(r).name + '.log' for r in wanted))
+            self.assertEqual((out / 'commands.json').exists(), path is not None)
+            if path:
+                self.assertEqual([r['file'] for r in json.loads((out / 'commands.json').read_text())],
+                                 verify.MODULES)
+
+    def test_empty(self):
+        self.exercise([])
+
+    def test_subset(self):
+        self.exercise(verify.MODULES[3:5])
+
+    def test_default(self):
+        self.exercise(None)
+
+    def test_unknown(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'roots'
+            path.write_text('fresh/Unknown.fst\n')
+            with self.assertRaisesRegex(ValueError, 'unknown'):
+                verify.main(modules_file=path)

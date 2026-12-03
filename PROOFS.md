@@ -77,6 +77,9 @@ the Rust source code.
 
 ## Running the Proofs
 ### F*
+Coverage uses `scripts/verify-fstar.py` for fresh extraction and strict checks.
+See [What CI caches](COVERAGE.md#what-ci-caches) for PR receipt reuse and its trust assumptions.
+
 To run the F* proofs, run the following command:
 ```
 ./hax-driver.py typecheck
