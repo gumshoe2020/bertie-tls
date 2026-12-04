@@ -291,6 +291,11 @@ pub(crate) fn rsa_pkcs1_encryption_oid() -> Bytes {
     [0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01, 0x01].into()
 }
 
+#[cfg(feature = "mldsa65")]
+fn id_ml_dsa_65_oid() -> Bytes {
+    [0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x12].into()
+}
+
 fn check_success(val: bool) -> Result<(), Asn1Error> {
     if val {
         Ok(())
@@ -317,11 +322,22 @@ fn has_oid(cert: &Bytes, offset: usize, len: usize, expected: &Bytes) -> Result<
 }
 
 /// Read the algorithm OID(s) at `offset` and return the signature scheme.
-fn read_algorithm(cert: &Bytes, offset: usize) -> Result<SignatureScheme, Asn1Error> {
+fn read_algorithm(
+    cert: &Bytes,
+    offset: usize,
+    #[cfg(feature = "mldsa65")] algorithm_end: usize,
+) -> Result<SignatureScheme, Asn1Error> {
     // OID Tag
     check_tag(cert, offset, 0x06u8)?;
     // OID length
     let (oid_offset, oid_len) = length(cert, offset + 1)?;
+    #[cfg(feature = "mldsa65")]
+    if has_oid(cert, oid_offset, oid_len, &id_ml_dsa_65_oid())? {
+        if advance(cert, oid_offset, oid_len)? != algorithm_end {
+            return asn1_error(ASN1_INVALID_CERTIFICATE);
+        }
+        return Ok(SignatureScheme::MlDsa65);
+    }
     if has_oid(cert, oid_offset, oid_len, &x962_ec_public_key_oid())? {
         // In this case we also need to read the curve OID.
         let curve_tag = advance(cert, oid_offset, oid_len)?;
@@ -361,9 +377,13 @@ fn read_key_bits(cert: &Bytes, offset: usize) -> Result<CertificateKey, Asn1Erro
 ///
 /// Returns an error or the [`Spki`].
 fn read_spki(cert: &Bytes, offset: usize) -> Result<Spki, Asn1Error> {
+    #[cfg(feature = "mldsa65")]
+    let spki_start = offset;
     check_tag(cert, offset, 0x30u8)?;
     let offset = advance(cert, offset, 1)?;
     let (offset, _seq_len) = length(cert, offset)?;
+    #[cfg(feature = "mldsa65")]
+    let spki_content = offset;
 
     // The algorithm name is another sequence
     check_tag(cert, offset, 0x30u8)?;
@@ -373,7 +393,22 @@ fn read_spki(cert: &Bytes, offset: usize) -> Result<Spki, Asn1Error> {
     // RSA has a NULL element in there as well. We don't care.
     let key_offset = advance(cert, algorithm, seq_len)?;
 
-    let scheme = read_algorithm(cert, algorithm)?;
+    let scheme = read_algorithm(
+        cert,
+        algorithm,
+        #[cfg(feature = "mldsa65")]
+        key_offset,
+    )?;
+    #[cfg(feature = "mldsa65")]
+    if scheme == SignatureScheme::MlDsa65 {
+        let end = advance(cert, spki_content, _seq_len)?;
+        if end < spki_start {
+            return asn1_error(ASN1_INVALID_CERTIFICATE);
+        }
+        // For ML-DSA retain the entire SPKI, including its DER length octets.
+        // The AlgorithmIdentifier header starts at the outer sequence content.
+        return Ok((scheme, CertificateKey(spki_start, end - spki_start)));
+    }
     let key = read_key_bits(cert, key_offset)?;
     Ok((scheme, key))
 }
@@ -437,6 +472,44 @@ pub(crate) fn verification_key_from_cert(cert: &Bytes) -> Result<Spki, Asn1Error
 
     // Now there's the SPKI that we're actually interested in.
     read_spki(cert, offset)
+}
+
+/// RFC 9881 §§2,4 fix every header octet for the 1952-byte raw key.
+#[cfg(feature = "mldsa65")]
+#[hax_lib::ensures(|result| match result { Ok(key) => rfc9881_spki_spec::mldsa65_key_matches(cert, indices.0, indices.1, &key), Err(_) => true })]
+fn mldsa65_public_key(cert: &Bytes, indices: CertificateKey) -> Result<VerificationKey, Asn1Error> {
+    let CertificateKey(start, length) = indices;
+    if length != 1974 || start > cert.len() || cert.len() - start < length {
+        return Err(ASN1_INVALID_CERTIFICATE);
+    }
+    let header = cert.slice_range(start..start + 22).declassify();
+    if header[0] != 0x30
+        || header[1] != 0x82
+        || header[2] != 0x07
+        || header[3] != 0xb2
+        || header[4] != 0x30
+        || header[5] != 0x0b
+        || header[6] != 0x06
+        || header[7] != 0x09
+        || header[8..17] != [0x60, 0x86, 0x48, 1, 0x65, 3, 4, 3, 0x12]
+        || header[17] != 3
+        || header[18] != 0x82
+        || header[19] != 7
+        || header[20] != 0xa1
+        || header[21] != 0
+    {
+        return Err(ASN1_INVALID_CERTIFICATE);
+    }
+    #[cfg(hax)]
+    hax_lib::fstar!(
+        "let raw = cert.Bertie_tls.Tls13utils.Byte_types._0._0 in
+        let s = v start in
+        Seq.slice_slice raw s (s + 1974) 8 17;
+        Seq.slice_slice raw s (s + 22) 8 17;
+        Seq.slice_slice raw s (s + 1974) 22 1974;
+        Bertie_tls.Tls13cert.Rfc9881_spki_spec.canonical_spki (Seq.slice raw s (s + 1974))"
+    );
+    Ok(cert.slice_range(start + 22..start + length))
 }
 
 /// Read the EC PK from the cert as uncompressed point.
@@ -546,9 +619,9 @@ reduc forall
     ) = vk."
     )
 )]
-// D1 reads no ML-DSA-65 certificate key yet: such a certificate is rejected.
-#[cfg_attr(feature = "mldsa65", hax_lib::ensures(|result| match spki.0 {
-    SignatureScheme::MlDsa65 => result.is_err(),
+#[cfg_attr(feature = "mldsa65", hax_lib::ensures(|result| match (spki.0, result) {
+    (SignatureScheme::MlDsa65, Ok(PublicVerificationKey::MlDsa65(key))) => rfc9881_spki_spec::mldsa65_key_matches(certificate, spki.1.0, spki.1.1, &key),
+    (SignatureScheme::MlDsa65, Ok(_)) => false,
     _ => true,
 }))]
 pub(crate) fn cert_public_key(
@@ -557,7 +630,10 @@ pub(crate) fn cert_public_key(
 ) -> Result<PublicVerificationKey, Asn1Error> {
     match spki.0 {
         #[cfg(feature = "mldsa65")]
-        SignatureScheme::MlDsa65 => asn1_error(ASN1_UNSUPPORTED_ALGORITHM),
+        SignatureScheme::MlDsa65 => Ok(PublicVerificationKey::MlDsa65(mldsa65_public_key(
+            certificate,
+            spki.1,
+        )?)),
         SignatureScheme::ED25519 => asn1_error(ASN1_UNSUPPORTED_ALGORITHM),
         SignatureScheme::EcdsaSecp256r1Sha256 => {
             let pk = ecdsa_public_key(certificate, spki.1)?;
@@ -634,6 +710,58 @@ mod unit_test {
         };
         assert_eq!(key.modulus.declassify(), GOO_GL_DER[0x107..0x107 + 257]);
         assert_eq!(key.exponent.declassify(), [0x01, 0x00, 0x01]);
+    }
+
+    #[cfg(feature = "mldsa65")]
+    #[test]
+    fn mldsa65_certificate_audit() {
+        use super::rfc9881_spki_spec::tests::*;
+        let cert: Bytes = CERT.into();
+        let indices = verification_key_from_cert(&cert).unwrap();
+        assert_eq!(indices.0, SignatureScheme::MlDsa65);
+        let Ok(PublicVerificationKey::MlDsa65(key)) = cert_public_key(&cert, &indices) else {
+            panic!("expected ML-DSA-65")
+        };
+        assert_eq!(key.declassify(), KEY);
+        let public_key: Bytes = SPKI.into();
+        let spki = read_spki(&public_key, 0).unwrap();
+        let Ok(PublicVerificationKey::MlDsa65(key)) = cert_public_key(&public_key, &spki) else {
+            panic!("expected Appendix C.2 public key");
+        };
+        assert_eq!(key.declassify(), KEY);
+        for bad in deviations() {
+            let span = (SignatureScheme::MlDsa65, CertificateKey(OFFSET, bad.len()));
+            let mut cert = CERT.to_vec();
+            for pos in [2, 6] {
+                let len = u16::from_be_bytes([cert[pos], cert[pos + 1]]) as usize;
+                cert[pos..pos + 2]
+                    .copy_from_slice(&((len - SPKI.len() + bad.len()) as u16).to_be_bytes());
+            }
+            cert.splice(OFFSET..OFFSET + SPKI.len(), bad);
+            let cert: Bytes = cert.as_slice().into();
+            assert!(matches!(
+                cert_public_key(&cert, &span),
+                Err(ASN1_INVALID_CERTIFICATE)
+            ));
+            assert!(verification_key_from_cert(&cert)
+                .and_then(|indices| cert_public_key(&cert, &indices))
+                .is_err());
+        }
+    }
+
+    #[cfg(feature = "mldsa65")]
+    #[test]
+    fn malformed_mldsa65_certificates_do_not_panic() {
+        use super::rfc9881_spki_spec::tests::CERT;
+        for end in 0..=CERT.len() {
+            parse_fully(&CERT[..end]);
+        }
+        let mut cert = CERT.to_vec();
+        for i in 0..cert.len() {
+            cert[i] ^= 0xff;
+            parse_fully(&cert);
+            cert[i] ^= 0xff;
+        }
     }
 
     /// Parse `input` fully; malformed input must give an error, never a panic.
