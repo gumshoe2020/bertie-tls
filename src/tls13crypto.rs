@@ -15,6 +15,8 @@ use rand::CryptoRng;
 
 use crate::std::{fmt::Display, format, vec::Vec};
 
+#[cfg(feature = "mldsa65")]
+use crate::tls13utils::declassify_to_array;
 use crate::tls13utils::{
     check_mem, eq, length_u16_encoded, tlserr, Bytes, Error, TLSError, CRYPTO_ERROR,
     INCORRECT_ARRAY_LENGTH, U8, UNSUPPORTED_ALGORITHM,
@@ -300,6 +302,15 @@ pub(crate) fn sign_rsa(
        )"
     )
 )]
+// ML-DSA-65: the seed must be 32 bytes, checked before the backend is called,
+// and a signature is always 3309 bytes.
+#[cfg_attr(feature = "mldsa65", hax_lib::ensures(|result| match algorithm {
+    SignatureScheme::MlDsa65 => match result {
+        Ok(signature) => sk.len() == 32 && signature.len() == 3309,
+        Err(e) => sk.len() == 32 || e == INCORRECT_ARRAY_LENGTH,
+    },
+    _ => true,
+}))]
 pub(crate) fn sign<R: CryptoRng>(
     algorithm: &SignatureScheme,
     sk: &Bytes,
@@ -314,10 +325,14 @@ pub(crate) fn sign<R: CryptoRng>(
 
         #[cfg(feature = "mldsa65")]
         SignatureScheme::MlDsa65 => {
-            let seed = sk.declassify_array()?;
+            let seed = declassify_to_array(sk)?;
             let mut randomness = [0; 32];
             rng.fill_bytes(&mut randomness);
-            Ok(backend::mldsa65_sign(&seed, &input.declassify(), randomness)?.into())
+            Ok(Bytes::from_slice(&backend::mldsa65_sign(
+                &seed,
+                &input.declassify(),
+                randomness,
+            )?))
         }
 
         #[cfg(feature = "ed25519")]
@@ -388,6 +403,18 @@ fun ${verify}(
         = ()."
     )
 )]
+// ML-DSA-65: only an ML-DSA-65 key with a 1952-byte key and a 3309-byte
+// signature can verify; wrong lengths fail before the backend is called.
+#[cfg_attr(feature = "mldsa65", hax_lib::ensures(|result| match alg {
+    SignatureScheme::MlDsa65 => match pk {
+        PublicVerificationKey::MlDsa65(key) => match result {
+            Ok(()) => key.len() == 1952 && sig.len() == 3309,
+            Err(e) => (key.len() == 1952 && sig.len() == 3309) || e == INCORRECT_ARRAY_LENGTH,
+        },
+        _ => result.is_err(),
+    },
+    _ => true,
+}))]
 pub(crate) fn verify(
     alg: &SignatureScheme,
     pk: &PublicVerificationKey,
@@ -406,9 +433,9 @@ pub(crate) fn verify(
 
         #[cfg(feature = "mldsa65")]
         (SignatureScheme::MlDsa65, PublicVerificationKey::MlDsa65(pk)) => backend::mldsa65_verify(
-            &pk.declassify_array()?,
+            &declassify_to_array(pk)?,
             &input.declassify(),
-            &sig.declassify_array()?,
+            &declassify_to_array(sig)?,
         ),
 
         #[cfg(feature = "ed25519")]
@@ -1158,5 +1185,31 @@ mod mldsa65_tests {
         let mut bad_sig = sig;
         bad_sig[0] ^= 1;
         assert_eq!(check(pk, msg, &bad_sig), Err(INVALID_SIGNATURE));
+    }
+
+    #[test]
+    fn wrong_lengths_and_key_types_are_rejected() {
+        let alg = SignatureScheme::MlDsa65;
+        let msg = Bytes::from_slice(b"message");
+        for seed_len in [0, 31, 33] {
+            let sk = Bytes::zeroes(seed_len);
+            let result = sign(&alg, &sk, &msg, &mut rand::rng());
+            assert_eq!(result.map(|_| ()), Err(INCORRECT_ARRAY_LENGTH));
+        }
+        let pk = vector!("sigGen-pk");
+        let sig = vector!("sigGen-signature");
+        for (key_len, sig_len) in [(1951, 3309), (1953, 3309), (1952, 3308), (1952, 3310)] {
+            let key = PublicVerificationKey::MlDsa65(Bytes::zeroes(key_len));
+            let signature = Bytes::zeroes(sig_len);
+            assert_eq!(
+                verify(&alg, &key, &msg, &signature),
+                Err(INCORRECT_ARRAY_LENGTH)
+            );
+        }
+        let ecdsa_key = PublicVerificationKey::EcDsa(Bytes::from_slice(pk));
+        assert_eq!(
+            verify(&alg, &ecdsa_key, &msg, &Bytes::from_slice(sig)),
+            Err(UNSUPPORTED_ALGORITHM)
+        );
     }
 }
