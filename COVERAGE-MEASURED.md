@@ -2,16 +2,16 @@
 
 | Security runtime | Lines | Share |
 | --- | ---: | ---: |
-| proven | 4573 | 82.72% |
-| tested | 330 | 5.97% |
-| unverified | 625 | 11.31% |
+| proven | 4618 | 82.75% |
+| tested | 374 | 6.70% |
+| unverified | 589 | 10.55% |
 
-Total: **5528** first-party security runtime SLoC. Proven includes explicitly labelled
-`proven-extracted` hax credit (4573 lines); Verus proven: 0 lines.
+Total: **5581** first-party security runtime SLoC. Proven includes explicitly labelled
+`proven-extracted` hax credit (4618 lines); Verus proven: 0 lines.
 
-Proof-to-code ratio: **1.09** (4977 proof SLoC / 4573 proven + proven-extracted runtime SLoC); informational, never blocking.
+Proof-to-code ratio: **1.09** (5014 proof SLoC / 4618 proven + proven-extracted runtime SLoC); informational, never blocking.
 
-Proof components: 4545 hax annotation SLoC, 412 standalone `cfg(hax)` proof-code SLoC, and 887 inline `cfg(hax)` SLoC (overlaps count once). F* models: 2 SLoC of trusted assumptions, excluded from the ratio.
+Proof components: 4580 hax annotation SLoC, 412 standalone `cfg(hax)` proof-code SLoC, and 904 inline `cfg(hax)` SLoC (overlaps count once). F* models: 2 SLoC of trusted assumptions, excluded from the ratio.
 
 | Module | Proven runtime | Proof SLoC | Proof / proven runtime |
 | --- | ---: | ---: | ---: |
@@ -21,7 +21,7 @@ Proof components: 4545 hax annotation SLoC, 412 standalone `cfg(hax)` proof-code
 | bertie_tls::tls13api | 98 | 219 | 2.23 |
 | bertie_tls::tls13api::Client | 74 | 52 | 0.70 |
 | bertie_tls::tls13api::Server | 63 | 37 | 0.59 |
-| bertie_tls::tls13cert | 369 | 60 | 0.16 |
+| bertie_tls::tls13cert | 414 | 97 | 0.23 |
 | bertie_tls::tls13cert::CloneforCertificateKey | 3 | 0 | 0.00 |
 | bertie_tls::tls13crypto | 352 | 23 | 0.07 |
 | bertie_tls::tls13crypto::AeadAlgorithm | 16 | 0 | 0.00 |
@@ -59,9 +59,9 @@ Proof components: 4545 hax annotation SLoC, 412 standalone `cfg(hax)` proof-code
 
 | Contract depth | Lines | Share of proven lines |
 | --- | ---: | ---: |
-| safety-only | 2801 | 61.25% |
-| functional, checked only against own code | 179 | 3.91% |
-| functional | 1593 | 34.83% |
+| safety-only | 2801 | 60.65% |
+| functional, checked only against own code | 201 | 4.35% |
+| functional | 1616 | 34.99% |
 
 Safety-only means proven free of panics, overflows and out-of-bounds access, including length and range facts; it says nothing about what the code computes.
 
