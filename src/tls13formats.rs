@@ -2913,7 +2913,8 @@ let cv_algorithm (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms) (a:
 
 /// What `parse_certificate_verify` establishes: the spec reads `m` as a
 /// CertificateVerify that no receiver rule rejects, with bertie's algorithm,
-/// and bertie returns the spec's signature field (RSA-PSS), or what the DER
+/// and bertie returns the spec's signature field (RSA-PSS; ML-DSA-65, whose
+/// field is the 3309-byte signature, FIPS 204 Table 2), or what the DER
 /// decoder reads from it (ECDSA, design 5; `decode_ecdsa_signature`'s
 /// contracts say what that is).
 [@@ "opaque_to_smt"]
@@ -2928,12 +2929,14 @@ let certificate_verify_sound (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Alg
        (match Bertie_tls.Der.decode_ecdsa_signature s with
         | Core_models.Result.Result_Ok d -> raw sig == Spec.vec d
         | _ -> False)
+     | Bertie_tls.Tls13crypto.Algorithm_types.SignatureScheme_MlDsa65 ->
+       raw sig == s /\ Seq.length s == 3309
      | _ -> raw sig == s)
   | _ -> False
 
 /// What `certificate_verify` writes: a well-formed CertificateVerify with
-/// bertie's algorithm whose signature field is the input (RSA-PSS) or its
-/// DER encoding (ECDSA, from a 64-byte r || s).
+/// bertie's algorithm whose signature field is the input (RSA-PSS; ML-DSA-65,
+/// a 3309-byte signature) or its DER encoding (ECDSA, from a 64-byte r || s).
 [@@ "opaque_to_smt"]
 let certificate_verify_written (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms)
     (m: t_Slice u8) (cv: Bertie_tls.Tls13utils.Byte_types.t_Bytes) : prop =
@@ -2947,6 +2950,8 @@ let certificate_verify_written (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_A
        (match Bertie_tls.Der.encode_ecdsa_signature (raw cv) with
         | Core_models.Result.Result_Ok d -> s == Spec.vec d
         | _ -> False)
+     | Bertie_tls.Tls13crypto.Algorithm_types.SignatureScheme_MlDsa65 ->
+       Seq.length (raw cv) == 3309 /\ s == raw cv
      | _ -> s == raw cv)
   | _ -> False
 
@@ -3364,6 +3369,12 @@ fn check_certificate_entry_extensions(b: &[U8]) -> Result<(), TLSError> {
     }
 }
 
+/// ML-DSA-65 signature length in bytes (FIPS 204 Table 2). The
+/// CertificateVerify signature field holds the signature raw
+/// (draft-ietf-tls-mldsa-06 §3).
+#[cfg(feature = "mldsa65")]
+const MLDSA65_SIGNATURE_LEN: usize = 3309;
+
 #[cfg_attr(
     hax,
     hax_lib::fstar::before(
@@ -3377,6 +3388,8 @@ let cv_field_written (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms)
     (match Bertie_tls.Der.encode_ecdsa_signature (raw cv) with
      | Core_models.Result.Result_Ok d -> s == Spec.vec d
      | _ -> False)
+  | Bertie_tls.Tls13crypto.Algorithm_types.SignatureScheme_MlDsa65 ->
+    Seq.length (raw cv) == 3309 /\ s == raw cv
   | _ -> s == raw cv
 
 /// The scheme code bytes `signature_algorithm` returns (its contract).
@@ -3387,6 +3400,8 @@ let scheme_code (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms) (r: 
      v (Seq.index r 0) == 8 /\ v (Seq.index r 1) == 4
    | Bertie_tls.Tls13crypto.Algorithm_types.SignatureScheme_EcdsaSecp256r1Sha256 ->
      v (Seq.index r 0) == 4 /\ v (Seq.index r 1) == 3
+   | Bertie_tls.Tls13crypto.Algorithm_types.SignatureScheme_MlDsa65 ->
+     v (Seq.index r 0) == 9 /\ v (Seq.index r 1) == 5
    | _ -> False)
 
 /// The CertificateVerify bytes `certificate_verify` builds, read by the spec:
@@ -3446,7 +3461,13 @@ pub(crate) fn certificate_verify(algs: &Algorithms, cv: &Bytes) -> Result<Handsh
             }
         }
         #[cfg(feature = "mldsa65")]
-        SignatureScheme::MlDsa65 => Err(UNSUPPORTED_ALGORITHM),
+        SignatureScheme::MlDsa65 => {
+            if cv.len() == MLDSA65_SIGNATURE_LEN {
+                Ok(cv.clone())
+            } else {
+                Err(INVALID_SIGNATURE)
+            }
+        }
         SignatureScheme::ED25519 => Err(UNSUPPORTED_ALGORITHM),
     })?;
     #[cfg(hax)]
@@ -3484,6 +3505,8 @@ let cv_value_read (algs: Bertie_tls.Tls13crypto.Algorithm_types.t_Algorithms)
     (match Bertie_tls.Der.decode_ecdsa_signature s with
      | Core_models.Result.Result_Ok d -> raw sig == Spec.vec d
      | _ -> False)
+  | Bertie_tls.Tls13crypto.Algorithm_types.SignatureScheme_MlDsa65 ->
+    raw sig == s /\ Seq.length s == 3309
   | _ -> raw sig == s
 
 /// The facts `parse_certificate_verify` checks, as the spec reads them.
@@ -3558,7 +3581,13 @@ pub(crate) fn parse_certificate_verify(
         }
         SignatureScheme::RsaPssRsaSha256 => Ok(cv.slice_range(4..cv.len())),
         #[cfg(feature = "mldsa65")]
-        SignatureScheme::MlDsa65 => Err(UNSUPPORTED_ALGORITHM),
+        SignatureScheme::MlDsa65 => {
+            if cv.len() - 4 == MLDSA65_SIGNATURE_LEN {
+                Ok(cv.slice_range(4..cv.len()))
+            } else {
+                Err(INVALID_SIGNATURE)
+            }
+        }
         SignatureScheme::ED25519 => {
             if cv.len() - 4 == 64 {
                 Ok(cv.slice_range(4..cv.len()))
@@ -4043,5 +4072,74 @@ mod rfc8446_builder_tests {
         let share = server_key_shares(&ALGS, gx).unwrap().declassify();
         assert!(spec::single_extension(false, 51, &share));
         assert_eq!(&share[8..], &[7u8; 32][..]);
+    }
+}
+
+#[cfg(all(test, feature = "mldsa65"))]
+mod mldsa65_certificate_verify_tests {
+    use super::rfc8446_spec as spec;
+    use super::*;
+    use crate::tls13crypto::{AeadAlgorithm, KemScheme};
+    use std::{vec, vec::Vec};
+
+    const MLDSA65: Algorithms = Algorithms {
+        hash: HashAlgorithm::SHA256,
+        aead: AeadAlgorithm::Chacha20Poly1305,
+        signature: SignatureScheme::MlDsa65,
+        kem: KemScheme::X25519,
+        psk_mode: false,
+        zero_rtt: false,
+    };
+
+    fn signature(len: usize) -> Vec<u8> {
+        (0..len).map(|i| (i % 251) as u8).collect()
+    }
+
+    /// A CertificateVerify for mldsa65 (0x0905) whose signature field is `sig`.
+    fn wire(sig: &[u8]) -> Vec<u8> {
+        let body_len = 4 + sig.len();
+        let mut m = vec![15, 0, (body_len >> 8) as u8, body_len as u8, 0x09, 0x05];
+        m.extend_from_slice(&[(sig.len() >> 8) as u8, sig.len() as u8]);
+        m.extend_from_slice(sig);
+        m
+    }
+
+    fn parse(m: &[u8]) -> Result<Bytes, TLSError> {
+        parse_certificate_verify(&MLDSA65, &HandshakeData::from(Bytes::from_slice(m)))
+    }
+
+    #[test]
+    fn round_trip_writes_the_signature_raw() {
+        let sig = signature(MLDSA65_SIGNATURE_LEN);
+        let msg = certificate_verify(&MLDSA65, &Bytes::from_slice(&sig)).unwrap();
+        let bytes = msg.to_bytes().declassify();
+        assert_eq!(bytes, wire(&sig));
+        let m = spec::read_certificate_verify(&bytes).expect("spec reads the CV");
+        assert!(spec::certificate_verify_well_formed(&m));
+        assert!(!spec::certificate_verify_must_reject(&m));
+        assert_eq!((m.algorithm, m.signature), (0x0905, sig.clone()));
+        assert_eq!(parse(&bytes).unwrap().declassify(), sig);
+    }
+
+    #[test]
+    fn signatures_of_the_wrong_length_are_rejected() {
+        for len in [MLDSA65_SIGNATURE_LEN - 1, MLDSA65_SIGNATURE_LEN + 1] {
+            let sig = signature(len);
+            assert_eq!(
+                certificate_verify(&MLDSA65, &Bytes::from_slice(&sig)).err(),
+                Some(INVALID_SIGNATURE)
+            );
+            // The spec reads the message; only the ML-DSA-65 length check
+            // rejects it.
+            assert!(spec::read_certificate_verify(&wire(&sig)).is_some());
+            assert_eq!(parse(&wire(&sig)).err(), Some(INVALID_SIGNATURE));
+        }
+    }
+
+    #[test]
+    fn another_scheme_code_is_rejected() {
+        let mut m = wire(&signature(MLDSA65_SIGNATURE_LEN));
+        m[4..6].copy_from_slice(&[0x04, 0x03]);
+        assert!(parse(&m).is_err());
     }
 }

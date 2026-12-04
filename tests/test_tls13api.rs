@@ -416,3 +416,127 @@ fn bytes_declassify_preserves_values_and_order() {
         assert_eq!(bytes.declassify(), input);
     }
 }
+
+/// ML-DSA-65 server authentication (issue #122, D3): bertie client and server
+/// with `SHA256_Chacha20Poly1305_MlDsa65_X25519MlKem768`, keys passed in
+/// directly. The key is the RFC 9881 Appendix C.1 seed, which generates the
+/// C.2 public key (checked in `tls13crypto::mldsa65_tests`), and the
+/// certificate is the C.3 self-signed ML-DSA-65 certificate.
+#[cfg(all(
+    feature = "mldsa65",
+    feature = "mlkem768",
+    feature = "sha256",
+    feature = "chacha20poly1305"
+))]
+mod mldsa65 {
+    use super::*;
+    use bertie_tls::tls13crypto::SHA256_Chacha20Poly1305_MlDsa65_X25519MlKem768 as MLDSA65;
+    use bertie_tls::tls13utils::{TLSError, UNSUPPORTED_ALGORITHM};
+
+    const CERT: &[u8] = include_bytes!("assets/mldsa65-rfc9881/certificate.bin");
+    const SEED: &[u8] = include_bytes!("assets/mldsa65-rfc9881/seed.bin");
+
+    /// The step at which a handshake stopped.
+    #[derive(Debug, PartialEq)]
+    enum Failure {
+        ClientHello(TLSError),
+        ServerAccept(TLSError),
+        ClientServerHello(TLSError),
+        ClientServerFlight(TLSError),
+        ServerClientFinished(TLSError),
+        Unexpected(&'static str),
+    }
+
+    /// Runs a full handshake between a bertie client and server that both use
+    /// `algs`, the server holding `cert` and `key`. Returns the connected
+    /// endpoints and the size of the server's encrypted flight.
+    fn handshake(
+        algs: Algorithms,
+        cert: &[u8],
+        key: &[u8],
+    ) -> Result<(Client, Server, usize), Failure> {
+        let mut rng = rand::rng();
+        let (mut client_ks, mut server_ks) = (TLSkeyscheduler::new(), TLSkeyscheduler::new());
+        let server_name = Bytes::from(b"localhost");
+        let db = ServerDB::new(
+            server_name.clone(),
+            Bytes::from(cert),
+            SignatureKey::from(key),
+            None,
+        );
+        let (client_hello, client) =
+            Client::connect(algs, &server_name, None, None, &mut rng, &mut client_ks)
+                .map_err(Failure::ClientHello)?;
+        let (sh, sf, server) = Server::accept(algs, db, &client_hello, &mut rng, &mut server_ks)
+            .map_err(Failure::ServerAccept)?;
+        let client = match client.read_handshake(&sh, &mut client_ks) {
+            Ok((None, client)) => client,
+            Ok(_) => return Err(Failure::Unexpected("message after ServerHello")),
+            Err(e) => return Err(Failure::ClientServerHello(e)),
+        };
+        let (cf, client) = match client.read_handshake(&sf, &mut client_ks) {
+            Ok((Some(cf), client)) => (cf, client),
+            Ok(_) => return Err(Failure::Unexpected("no client Finished")),
+            Err(e) => return Err(Failure::ClientServerFlight(e)),
+        };
+        let server = server
+            .read_handshake(&cf, &mut server_ks)
+            .map_err(Failure::ServerClientFinished)?;
+        Ok((client, server, sf.declassify().len()))
+    }
+
+    #[test]
+    fn handshake_completes_and_application_data_round_trips() {
+        let (client, server, flight_len) = handshake(MLDSA65, CERT, SEED).unwrap();
+
+        // Design 4.10: the encrypted server flight (EncryptedExtensions,
+        // Certificate, CertificateVerify, Finished) is one record whose
+        // plaintext fits the 2^14-byte limit (RFC 8446 §5.1, §5.2): the
+        // ciphertext adds the inner content type and the 16-byte tag.
+        let plaintext_len = flight_len - 5 - 1 - 16;
+        assert!(plaintext_len <= 1 << 14, "{plaintext_len}");
+
+        let data = Bytes::from(b"Hello server, here is the client");
+        let (ap, client) = client.write(AppData::new(data.clone())).unwrap();
+        let (received, server) = server.read(&ap).unwrap();
+        assert!(eq(&data, received.unwrap().as_raw()));
+
+        let data = Bytes::from(b"Hello client, here is the server.");
+        let (ap, _server) = server.write(AppData::new(data.clone())).unwrap();
+        let (received, _client) = client.read(&ap).unwrap();
+        assert!(eq(&data, received.unwrap().as_raw()));
+    }
+
+    /// The client rejects the server flight when the certificate's key type
+    /// is not the negotiated signature scheme's: `verify` has no arm for the
+    /// pair (design 4.4).
+    fn assert_client_rejects_flight(algs: Algorithms, cert: &[u8], key: &[u8]) {
+        match handshake(algs, cert, key) {
+            Err(failure) => assert_eq!(failure, Failure::ClientServerFlight(UNSUPPORTED_ALGORITHM)),
+            Ok(_) => panic!("handshake completed"),
+        }
+    }
+
+    #[test]
+    fn ecdsa_certificate_is_rejected_under_mldsa65() {
+        // The server signs with ML-DSA-65 (the 32-byte P-256 key read as a
+        // seed); the client finds an EC key in the certificate.
+        assert_client_rejects_flight(MLDSA65, &ECDSA_P256_SHA256_CERT, &ECDSA_P256_SHA256_Key);
+    }
+
+    #[cfg(feature = "ecdsa-p256")]
+    #[test]
+    fn mldsa65_certificate_is_rejected_under_ecdsa() {
+        // The server signs with ECDSA P-256 (the seed read as a scalar); the
+        // client finds an ML-DSA-65 key in the certificate.
+        let ecdsa = Algorithms::new(
+            MLDSA65.hash(),
+            MLDSA65.aead(),
+            SignatureScheme::EcdsaSecp256r1Sha256,
+            MLDSA65.kem(),
+            false,
+            false,
+        );
+        assert_client_rejects_flight(ecdsa, CERT, SEED);
+    }
+}

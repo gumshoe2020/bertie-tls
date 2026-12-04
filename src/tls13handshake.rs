@@ -1588,6 +1588,13 @@ fn get_server_signature_no_psk<R: CryptoRng>(
         SignatureScheme::RsaPssRsaSha256 => {
             get_rsa_signature(&state.server.cert, &state.server.sk, &sigval, rng)
         }
+        #[cfg(feature = "mldsa65")]
+        SignatureScheme::MlDsa65 => sign(
+            &state.ciphersuite.signature(),
+            &state.server.sk,
+            &sigval,
+            rng,
+        ),
         _ => Err(UNSUPPORTED_ALGORITHM),
     })?;
     let scv = certificate_verify(&state.ciphersuite, &sig)?;
@@ -1848,3 +1855,16 @@ mod test_client_rejects;
 ))]
 #[path = "test_rfc8446_handshake_audit.rs"]
 mod test_rfc8446_handshake_audit;
+
+// ML-DSA-65 D3: a tampered CertificateVerify signature; a child module so
+// that it reaches `server_init` and the record layer.
+#[cfg(all(
+    test,
+    feature = "client",
+    feature = "sha256",
+    feature = "chacha20poly1305",
+    feature = "mlkem768",
+    feature = "mldsa65"
+))]
+#[path = "test_mldsa65_handshake.rs"]
+mod test_mldsa65_handshake;
