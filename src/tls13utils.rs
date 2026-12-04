@@ -301,14 +301,23 @@ impl Bytes {
 
 impl Bytes {
     pub(crate) fn declassify_array<const C: usize>(&self) -> Result<[u8; C], TLSError> {
-        let bytes = self.declassify();
-        if bytes.len() != C {
-            return Err(INCORRECT_ARRAY_LENGTH);
-        }
-        let mut out = [0u8; C];
-        out.copy_from_slice(&bytes);
-        Ok(out)
+        declassify_to_array(self)
     }
+}
+
+/// Copy `bytes` into a `C`-byte array. Any other length is `INCORRECT_ARRAY_LENGTH`.
+#[hax_lib::ensures(|result| match result {
+    Ok(_) => bytes.len() == C,
+    Err(e) => bytes.len() != C && e == INCORRECT_ARRAY_LENGTH,
+})]
+pub(crate) fn declassify_to_array<const C: usize>(bytes: &Bytes) -> Result<[u8; C], TLSError> {
+    let raw = bytes.declassify();
+    if raw.len() != C {
+        return Err(INCORRECT_ARRAY_LENGTH);
+    }
+    let mut out = [0u8; C];
+    out.copy_from_slice(&raw);
+    Ok(out)
 }
 
 #[hax_lib::attributes]

@@ -1,0 +1,2 @@
+# Test vectors are raw bytes; never diff or merge them as text.
+tests/assets/**/*.bin binary

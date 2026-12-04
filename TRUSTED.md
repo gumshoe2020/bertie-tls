@@ -29,6 +29,8 @@ No upstream proof was rerun.
 | `chacha20poly1305_open` | libcrux-chacha20poly1305 0.0.9 | Same evidence as chacha20poly1305_seal. |
 | `ecdsa_p256_sha256_sign` | libcrux-ecdsa 0.0.10 | HACL*-verified implementation; README Verification section, src/lib.rs describes verified P-curve ECDSA. Randomness and our signature conversion remain trusted. |
 | `ecdsa_p256_sha256_verify` | libcrux-ecdsa 0.0.10 | Same upstream evidence as ecdsa_p256_sha256_sign. |
+| `mldsa65_sign` | libcrux-ml-dsa 0.0.11 | README.md (Verification) covers portable and AVX2 field arithmetic, NTT polynomial arithmetic and serialization. The claim excludes key generation, sampling and the complete signing loop. See src/ml_dsa_65.rs for the API. |
+| `mldsa65_verify` | libcrux-ml-dsa 0.0.11 | Same upstream evidence. Verification as a whole remains trusted. |
 | `ed25519_sign` | libcrux-ed25519 0.0.9 | HACL*-verified implementation; README Verification section and src/lib.rs generated hacl/impl_hacl modules. |
 | `ed25519_verify` | libcrux-ed25519 0.0.9 | Same evidence as ed25519_sign. |
 | `rsa_pss_sha256_sign` | libcrux-rsa 0.0.2 | HACL*-verified implementation; README Verification section and src/lib.rs hacl/impl_hacl exports. Our modulus slicing and fixed signature buffer remain trusted. |
@@ -45,6 +47,8 @@ The ML-KEM README links proofs/verification_status.md, which is not shipped in
 the inspected registry crate, so detailed per-function verification status is
 not established here. Hybrid composition is not claimed verified.
 
+The ML-DSA wrappers fix the context to the empty string. Signing regenerates the key pair from the seed and passes the caller’s randomness to libcrux. The wrappers translate signing errors to `CRYPTO_ERROR` and verification errors to `INVALID_SIGNATURE`. F* trusts this glue.
+
 `src/tls13crypto/backend.rs::non_hax` is deliberately excluded from hax.
 Its four algorithm translators return libcrux-specific enums. `KemRng` forwards
 rand 0.9 CryptoRng to rand_core 0.10 TryCryptoRng through try_next_u32,
@@ -57,10 +61,11 @@ glue. Retained-group handshake and key-share/shared-secret tests exercise wiring
 seeded RNG, so the 0.0.10 upgrade is checked to sign identically.
 
 The generated backend interface still opens
-`Libcrux_ecdsa.P256.Conversions` as an implicit trait dependency. The sole
-remaining file in `proofs/fstar/libcrux-models` supplies only that empty namespace:
-no value, type, instance or cryptographic claim. The nine unused models are
-removed.
+`Libcrux_ecdsa.P256.Conversions` as an implicit trait dependency. Since `rsa`
+joined the F* extraction features it also opens `Libcrux_rsa.Impl_hacl`, for the
+`VarLenPublicKey` conversion inside the RSA wrapper bodies. The two files in
+`proofs/fstar/libcrux-models` supply only those empty namespaces: no value, type,
+instance or cryptographic claim. The nine unused models are removed.
 
 Algorithms::validate is included in strict crypto body checking; it is no
 longer an interface-only trusted configuration helper.
@@ -410,6 +415,8 @@ a successful `hkdf_expand_label` is HACL*'s `expand` of the specification's
 HkdfLabel bytes (RFC 8446 §7.1 HKDF-Expand-Label over `Spec.Agile.HKDF`).
 
 ## ProVerif model assumptions
+
+ProVerif extraction omits ML-DSA. The signature replacements model RSA and ECDSA only.
 
 P1 run 4 (Andrew approved, 2026-11-25) replaces only the ProVerif body of
 `tls13handshake::server_signature_input`, via `hax_lib::proverif::replace_body`

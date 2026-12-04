@@ -3445,6 +3445,8 @@ pub(crate) fn certificate_verify(algs: &Algorithms, cv: &Bytes) -> Result<Handsh
                 }
             }
         }
+        #[cfg(feature = "mldsa65")]
+        SignatureScheme::MlDsa65 => Err(UNSUPPORTED_ALGORITHM),
         SignatureScheme::ED25519 => Err(UNSUPPORTED_ALGORITHM),
     })?;
     #[cfg(hax)]
@@ -3555,6 +3557,8 @@ pub(crate) fn parse_certificate_verify(
             }
         }
         SignatureScheme::RsaPssRsaSha256 => Ok(cv.slice_range(4..cv.len())),
+        #[cfg(feature = "mldsa65")]
+        SignatureScheme::MlDsa65 => Err(UNSUPPORTED_ALGORITHM),
         SignatureScheme::ED25519 => {
             if cv.len() - 4 == 64 {
                 Ok(cv.slice_range(4..cv.len()))

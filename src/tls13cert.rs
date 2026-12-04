@@ -543,11 +543,18 @@ reduc forall
     ) = vk."
     )
 )]
+// D1 reads no ML-DSA-65 certificate key yet: such a certificate is rejected.
+#[cfg_attr(feature = "mldsa65", hax_lib::ensures(|result| match spki.0 {
+    SignatureScheme::MlDsa65 => result.is_err(),
+    _ => true,
+}))]
 pub(crate) fn cert_public_key(
     certificate: &Bytes,
     spki: &Spki,
 ) -> Result<PublicVerificationKey, Asn1Error> {
     match spki.0 {
+        #[cfg(feature = "mldsa65")]
+        SignatureScheme::MlDsa65 => asn1_error(ASN1_UNSUPPORTED_ALGORITHM),
         SignatureScheme::ED25519 => asn1_error(ASN1_UNSUPPORTED_ALGORITHM),
         SignatureScheme::EcdsaSecp256r1Sha256 => {
             let pk = ecdsa_public_key(certificate, spki.1)?;
