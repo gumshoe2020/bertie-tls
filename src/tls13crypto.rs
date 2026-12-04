@@ -312,6 +312,14 @@ pub(crate) fn sign<R: CryptoRng>(
             Ok(backend::ecdsa_p256_sha256_sign(&input.declassify(), &sk.declassify(), rng)?.into())
         }
 
+        #[cfg(feature = "mldsa65")]
+        SignatureScheme::MlDsa65 => {
+            let seed = sk.declassify_array()?;
+            let mut randomness = [0; 32];
+            rng.fill_bytes(&mut randomness);
+            Ok(backend::mldsa65_sign(&seed, &input.declassify(), randomness)?.into())
+        }
+
         #[cfg(feature = "ed25519")]
         SignatureScheme::ED25519 => {
             let sk = sk
@@ -395,6 +403,13 @@ pub(crate) fn verify(
                 &pk.declassify_array()?,
             )
         }
+
+        #[cfg(feature = "mldsa65")]
+        (SignatureScheme::MlDsa65, PublicVerificationKey::MlDsa65(pk)) => backend::mldsa65_verify(
+            &pk.declassify_array()?,
+            &input.declassify(),
+            &sig.declassify_array()?,
+        ),
 
         #[cfg(feature = "ed25519")]
         (SignatureScheme::ED25519, PublicVerificationKey::EcDsa(pk)) => {
@@ -612,8 +627,13 @@ impl Algorithms {
     pub(crate) fn validate(&self) -> Result<(), TLSError> {
         if self.hash != HashAlgorithm::SHA256
             || self.aead != AeadAlgorithm::Chacha20Poly1305
-            || (self.signature != SignatureScheme::EcdsaSecp256r1Sha256
-                && !(cfg!(feature = "rsa") && self.signature == SignatureScheme::RsaPssRsaSha256))
+            || !match self.signature {
+                SignatureScheme::EcdsaSecp256r1Sha256 => cfg!(feature = "ecdsa-p256"),
+                SignatureScheme::RsaPssRsaSha256 => cfg!(feature = "rsa"),
+                #[cfg(feature = "mldsa65")]
+                SignatureScheme::MlDsa65 => true,
+                SignatureScheme::ED25519 => false,
+            }
             || !matches!(
                 self.kem,
                 KemScheme::X25519 | KemScheme::Secp256r1 | KemScheme::X25519MlKem768
@@ -632,19 +652,10 @@ impl Algorithms {
             feature = "mlkem768"
         )))]
         {
-            let signature_enabled = match self.signature {
-                SignatureScheme::EcdsaSecp256r1Sha256 => cfg!(feature = "ecdsa-p256"),
-                SignatureScheme::RsaPssRsaSha256 => cfg!(feature = "rsa"),
-                SignatureScheme::ED25519 => false,
-            };
             let kem_enabled = (self.kem == KemScheme::X25519 && cfg!(feature = "x25519"))
                 || (self.kem == KemScheme::Secp256r1 && cfg!(feature = "p256"))
                 || (self.kem == KemScheme::X25519MlKem768 && cfg!(feature = "mlkem768"));
-            if !cfg!(feature = "sha256")
-                || !cfg!(feature = "chacha20poly1305")
-                || !signature_enabled
-                || !kem_enabled
-            {
+            if !cfg!(feature = "sha256") || !cfg!(feature = "chacha20poly1305") || !kem_enabled {
                 return tlserr(UNSUPPORTED_ALGORITHM);
             }
         }
@@ -763,12 +774,16 @@ let lemma_scheme_bytes (x y: u8)
                v (Seq.index r 0) == 8 /\\ v (Seq.index r 1) == 4
              | Bertie_tls.Tls13crypto.Algorithm_types.SignatureScheme_EcdsaSecp256r1Sha256 ->
                v (Seq.index r 0) == 4 /\\ v (Seq.index r 1) == 3
+             | Bertie_tls.Tls13crypto.Algorithm_types.SignatureScheme_MlDsa65 ->
+               v (Seq.index r 0) == 9 /\\ v (Seq.index r 1) == 5
              | _ -> False")),
         Err(_) => true.to_prop()})]
     pub(crate) fn signature_algorithm(&self) -> Result<Bytes, TLSError> {
         match self.signature() {
             SignatureScheme::RsaPssRsaSha256 => Ok(Bytes::from_slice(&[0x08, 0x04])),
             SignatureScheme::EcdsaSecp256r1Sha256 => Ok(Bytes::from_slice(&[0x04, 0x03])),
+            #[cfg(feature = "mldsa65")]
+            SignatureScheme::MlDsa65 => Ok(Bytes::from_slice(&[0x09, 0x05])),
             SignatureScheme::ED25519 => tlserr(UNSUPPORTED_ALGORITHM),
         }
     }
@@ -823,6 +838,10 @@ impl TryFrom<&str> for Algorithms {
             "SHA256_Chacha20Poly1305_EcdsaSecp256r1Sha256_X25519MLKEM768" => {
                 Ok(SHA256_Chacha20Poly1305_EcdsaSecp256r1Sha256_X25519MlKem768)
             }
+            #[cfg(all(feature = "mldsa65", feature = "mlkem768"))]
+            "SHA256_Chacha20Poly1305_MlDsa65_X25519MLKEM768" => {
+                Ok(SHA256_Chacha20Poly1305_MlDsa65_X25519MlKem768)
+            }
             _ => Err(Error::UnknownCiphersuite(format!(
                 "Invalid ciphersuite description: {}",
                 s
@@ -863,6 +882,17 @@ pub const SHA256_Chacha20Poly1305_EcdsaSecp256r1Sha256_X25519MlKem768: Algorithm
     HashAlgorithm::SHA256,
     AeadAlgorithm::Chacha20Poly1305,
     SignatureScheme::EcdsaSecp256r1Sha256,
+    KemScheme::X25519MlKem768,
+    false,
+    false,
+);
+
+/// ChaCha20-Poly1305 with ML-DSA-65 and X25519MLKEM768.
+#[cfg(all(feature = "mldsa65", feature = "mlkem768"))]
+pub const SHA256_Chacha20Poly1305_MlDsa65_X25519MlKem768: Algorithms = Algorithms::new(
+    HashAlgorithm::SHA256,
+    AeadAlgorithm::Chacha20Poly1305,
+    SignatureScheme::MlDsa65,
     KemScheme::X25519MlKem768,
     false,
     false,
@@ -1054,3 +1084,79 @@ pub const SHA256_Chacha20Poly1305_RsaPssRsaSha256_P256: Algorithms = Algorithms:
     false,
     false,
 );
+
+#[cfg(all(test, feature = "mldsa65"))]
+mod mldsa65_tests {
+    use super::*;
+    use crate::tls13utils::INVALID_SIGNATURE;
+
+    macro_rules! vector {
+        ($file:literal) => {
+            include_bytes!(concat!("../tests/assets/mldsa65-acvp/", $file, ".bin"))
+        };
+    }
+
+    #[test]
+    fn acvp_signatures() {
+        for (pk, msg, sig, expected) in [
+            (
+                vector!("sigGen-pk"),
+                vector!("sigGen-message").as_slice(),
+                vector!("sigGen-signature"),
+                Ok(()),
+            ),
+            (
+                vector!("sigVer-pk"),
+                vector!("sigVer-message").as_slice(),
+                vector!("sigVer-signature"),
+                Err(INVALID_SIGNATURE),
+            ),
+        ] {
+            assert_eq!(
+                verify(
+                    &SignatureScheme::MlDsa65,
+                    &PublicVerificationKey::MlDsa65(Bytes::from_slice(pk)),
+                    &Bytes::from_slice(msg),
+                    &Bytes::from_slice(sig)
+                ),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn acvp_keygen_and_hedged_signing() {
+        let seed = vector!("keyGen-seed");
+        let pk = vector!("keyGen-pk");
+        let keys = libcrux_ml_dsa::ml_dsa_65::generate_key_pair(*seed);
+        assert_eq!(keys.verification_key.as_ref(), pk);
+        let alg = SignatureScheme::MlDsa65;
+        let msg = b"message";
+        let sig = sign(
+            &alg,
+            &Bytes::from_slice(seed),
+            &Bytes::from_slice(msg),
+            &mut rand::rng(),
+        )
+        .unwrap()
+        .declassify();
+        let check = |key: &[u8], message: &[u8], signature: &[u8]| {
+            verify(
+                &alg,
+                &PublicVerificationKey::MlDsa65(Bytes::from_slice(key)),
+                &Bytes::from_slice(message),
+                &Bytes::from_slice(signature),
+            )
+        };
+        assert_eq!(check(pk, msg, &sig), Ok(()));
+        let mut bad_pk = *pk;
+        bad_pk[0] ^= 1;
+        assert_eq!(check(&bad_pk, msg, &sig), Err(INVALID_SIGNATURE));
+        let mut bad_msg = *msg;
+        bad_msg[0] ^= 1;
+        assert_eq!(check(pk, &bad_msg, &sig), Err(INVALID_SIGNATURE));
+        let mut bad_sig = sig;
+        bad_sig[0] ^= 1;
+        assert_eq!(check(pk, msg, &bad_sig), Err(INVALID_SIGNATURE));
+    }
+}

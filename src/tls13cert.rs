@@ -548,6 +548,8 @@ pub(crate) fn cert_public_key(
     spki: &Spki,
 ) -> Result<PublicVerificationKey, Asn1Error> {
     match spki.0 {
+        #[cfg(feature = "mldsa65")]
+        SignatureScheme::MlDsa65 => asn1_error(ASN1_UNSUPPORTED_ALGORITHM),
         SignatureScheme::ED25519 => asn1_error(ASN1_UNSUPPORTED_ALGORITHM),
         SignatureScheme::EcdsaSecp256r1Sha256 => {
             let pk = ecdsa_public_key(certificate, spki.1)?;

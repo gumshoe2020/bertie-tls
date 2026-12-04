@@ -166,6 +166,35 @@ pub(super) fn ecdsa_p256_sha256_verify(
     .map_err(|_| INVALID_SIGNATURE)
 }
 
+#[cfg(feature = "mldsa65")]
+pub(crate) fn mldsa65_sign(
+    seed: &[u8; 32],
+    msg: &[u8],
+    randomness: [u8; 32],
+) -> Result<[u8; 3309], TLSError> {
+    use libcrux_ml_dsa::ml_dsa_65::{generate_key_pair, sign};
+    let keys = generate_key_pair(*seed);
+    sign(&keys.signing_key, msg, &[], randomness)
+        .map(|signature| *signature.as_ref())
+        .map_err(|_| CRYPTO_ERROR)
+}
+
+#[cfg(feature = "mldsa65")]
+pub(crate) fn mldsa65_verify(
+    pk: &[u8; 1952],
+    msg: &[u8],
+    sig: &[u8; 3309],
+) -> Result<(), TLSError> {
+    use libcrux_ml_dsa::ml_dsa_65::{verify, MLDSA65Signature, MLDSA65VerificationKey};
+    verify(
+        &MLDSA65VerificationKey::new(*pk),
+        msg,
+        &[],
+        &MLDSA65Signature::new(*sig),
+    )
+    .map_err(|_| INVALID_SIGNATURE)
+}
+
 /// Ed25519 signature.
 #[cfg(feature = "ed25519")]
 pub(super) fn ed25519_sign(input: &[u8], sk: &[u8; 32]) -> Result<Vec<u8>, TLSError> {

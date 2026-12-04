@@ -64,6 +64,8 @@ fun ${PublicVerificationKey::Rsa}(
     )
 )]
 pub enum PublicVerificationKey {
+    #[cfg(feature = "mldsa65")]
+    MlDsa65(Bytes),
     EcDsa(Bytes),            // Uncompressed point 0x04...
     Rsa(RsaVerificationKey), // N, e
 }
@@ -82,6 +84,8 @@ pub enum SignatureScheme {
     RsaPssRsaSha256,
     EcdsaSecp256r1Sha256,
     ED25519,
+    #[cfg(feature = "mldsa65")]
+    MlDsa65,
 }
 
 /// The algorithms for Bertie.
