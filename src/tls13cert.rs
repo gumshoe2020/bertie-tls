@@ -15,6 +15,9 @@
 //!     }
 //!     BitString // 0x03
 //! }
+#[cfg(all(feature = "mldsa65", any(test, hax)))]
+mod rfc9881_spki_spec;
+
 #[cfg(feature = "hax-pv")]
 use hax_lib::{proverif, pv_constructor};
 
