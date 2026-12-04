@@ -61,10 +61,11 @@ glue. Retained-group handshake and key-share/shared-secret tests exercise wiring
 seeded RNG, so the 0.0.10 upgrade is checked to sign identically.
 
 The generated backend interface still opens
-`Libcrux_ecdsa.P256.Conversions` as an implicit trait dependency. The sole
-remaining file in `proofs/fstar/libcrux-models` supplies only that empty namespace:
-no value, type, instance or cryptographic claim. The nine unused models are
-removed.
+`Libcrux_ecdsa.P256.Conversions` as an implicit trait dependency. Since `rsa`
+joined the F* extraction features it also opens `Libcrux_rsa.Impl_hacl`, for the
+`VarLenPublicKey` conversion inside the RSA wrapper bodies. The two files in
+`proofs/fstar/libcrux-models` supply only those empty namespaces: no value, type,
+instance or cryptographic claim. The nine unused models are removed.
 
 Algorithms::validate is included in strict crypto body checking; it is no
 longer an interface-only trusted configuration helper.
