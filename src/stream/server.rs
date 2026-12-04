@@ -485,6 +485,23 @@ mod tests {
         }
 
         #[test]
+        fn openssl_generated_assets_load() {
+            let db = init_db(
+                "localhost",
+                &asset("mldsa65_key.der"),
+                &asset("mldsa65_cert.der"),
+            );
+            assert_eq!(db.unwrap().sk.len(), 32);
+            // The same key with the RFC 9881 certificate does not match.
+            let result = init_db(
+                "localhost",
+                &asset("mldsa65_key.der"),
+                &rfc9881("certificate.bin"),
+            );
+            assert!(matches!(result, Err(BertieError::TLS(ASN1_KEY_MISMATCH))));
+        }
+
+        #[test]
         fn unsupported_certificate_key_type_is_an_error() {
             // id-ml-dsa-44 in place of id-ml-dsa-65, in the last OID octet of the SPKI.
             let mut cert = CERT.to_vec();

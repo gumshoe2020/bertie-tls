@@ -9,6 +9,10 @@ path = "src/tls13client.rs"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
+[features]
+# Offer the ML-DSA-65 suite (SHA256_Chacha20Poly1305_MlDsa65_X25519MLKEM768).
+mldsa65 = ["bertie-tls/mldsa65"]
+
 [dependencies]
 anyhow = "1"
 bertie-tls = { path = "../", features = ["test_utils", "client"] }

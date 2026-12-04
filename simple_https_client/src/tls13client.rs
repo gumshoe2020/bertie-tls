@@ -24,6 +24,10 @@ struct Cli {
     ///   * SHA256_Chacha20Poly1305_EcdsaSecp256r1Sha256_X25519
     ///   * SHA256_Chacha20Poly1305_EcdsaSecp256r1Sha256_P256
     ///   * SHA256_Chacha20Poly1305_EcdsaSecp256r1Sha256_X25519MLKEM768
+    #[cfg_attr(
+        feature = "mldsa65",
+        doc = "   * SHA256_Chacha20Poly1305_MlDsa65_X25519MLKEM768"
+    )]
     ///
     /// The default value is SHA256_Chacha20Poly1305_EcdsaSecp256r1Sha256_X25519.
     #[clap(verbatim_doc_comment)]
