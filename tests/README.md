@@ -13,7 +13,17 @@ Please see the [Bogo Readme] for more details.
 
 ### OpenSSL
 
-The [openssl-interop.sh] script can be used to run Bertie against OpenSSL.
+The [openssl-interop.sh] script runs Bertie against OpenSSL 3 in both
+directions, with P-256, RSA-PSS and ML-DSA-65 certificates. The ML-DSA-65
+cases need OpenSSL 3.5 or later. Every case prints PASS or FAIL, and the
+script exits nonzero if any case fails:
+
+```sh
+OPENSSL_CMD=/path/to/openssl-3.5/bin/openssl tests/openssl-interop.sh
+```
+
+CI runs it in the `openssl-interop` job, against OpenSSL 3.5.9 built from
+the release tarball after checking its published SHA-256.
 
 ## Test assets
 
