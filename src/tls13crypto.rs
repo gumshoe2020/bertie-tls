@@ -1187,6 +1187,16 @@ mod mldsa65_tests {
         assert_eq!(check(pk, msg, &bad_sig), Err(INVALID_SIGNATURE));
     }
 
+    /// RFC 9881 Appendix C: the C.1 seed generates the C.2 ML-DSA-65 public
+    /// key, which is also the key in the C.3 certificate.
+    #[test]
+    fn rfc9881_seed_generates_the_example_public_key() {
+        let seed = include_bytes!("../tests/assets/mldsa65-rfc9881/seed.bin");
+        let pk = include_bytes!("../tests/assets/mldsa65-rfc9881/key.bin");
+        let keys = libcrux_ml_dsa::ml_dsa_65::generate_key_pair(*seed);
+        assert_eq!(keys.verification_key.as_ref(), pk);
+    }
+
     #[test]
     fn wrong_lengths_and_key_types_are_rejected() {
         let alg = SignatureScheme::MlDsa65;
