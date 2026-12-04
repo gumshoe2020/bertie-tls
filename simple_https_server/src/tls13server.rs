@@ -32,6 +32,10 @@ struct Cli {
     ///   * SHA256_Chacha20Poly1305_EcdsaSecp256r1Sha256_X25519
     ///   * SHA256_Chacha20Poly1305_EcdsaSecp256r1Sha256_P256
     ///   * SHA256_Chacha20Poly1305_EcdsaSecp256r1Sha256_X25519MLKEM768
+    #[cfg_attr(
+        feature = "mldsa65",
+        doc = "   * SHA256_Chacha20Poly1305_MlDsa65_X25519MLKEM768"
+    )]
     ///
     /// The default value is SHA256_Chacha20Poly1305_EcdsaSecp256r1Sha256_X25519.
     #[clap(verbatim_doc_comment)]
@@ -54,6 +58,7 @@ pub fn main() -> anyhow::Result<()> {
         .unwrap_or(SHA256_Chacha20Poly1305_EcdsaSecp256r1Sha256_X25519);
 
     let listener = TcpListener::bind((host.as_str(), port)).unwrap();
+    println!("Listening on {}", listener.local_addr().unwrap());
 
     for stream in listener.incoming() {
         let stream = stream.unwrap();

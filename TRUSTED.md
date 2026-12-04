@@ -170,6 +170,30 @@ Every offset and length step is checked against the buffer and returns an error 
 too short or inconsistent. `CertificateKey` writes out `Clone` and `Copy` so hax extracts them as
 code rather than as an assumed instance. Nothing in this module is listed as trusted.
 
+## Server key loading
+
+`init_db` in `src/stream/server.rs` reads the key and certificate files the operator supplies,
+not network input. `src/stream` is not extracted, so this code is tested, not proven. EC and
+RSA key loading is unchanged.
+
+For an ML-DSA-65 certificate (feature `mldsa65`), the proven `tls13cert::mldsa65_private_key`
+parses the PKCS#8 OneAsymmetricKey (RFC 5958 §2, RFC 9881 §6). Its contract says it returns
+exactly what `read_mldsa65_private_key` in `src/tls13cert/rfc9881_spki_spec.rs` reads. That
+specification is a trusted translation of RFC 5958 §2 and RFC 9881 §§2 and 6. It accepts
+version 0 without attributes or public key, and the `seed` and `both` forms. It rejects the
+`expandedKey` form, because bertie stores only the seed. Its audit checks the Appendix C.1.2
+seed and both forms, and rejects the expandedKey form, version 1, the ML-DSA-44 OID,
+parameters, trailing data, attributes, wrong seed and expandedKey lengths, a plain OCTET STRING
+seed and a non-minimal length.
+
+`init_db` then calls `libcrux_ml_dsa::ml_dsa_65::generate_key_pair` (libcrux-ml-dsa 0.0.11,
+the backend row above) directly to regenerate the key pair from the seed. This call is trusted
+and tested, not a backend wrapper. The proven `tls13cert::check_mldsa65_key_pair` compares the
+regenerated expanded key with the file's, for the `both` form (the RFC 9881 §8.2 consistency
+check). It also compares the regenerated public key with the certificate's. `init_db` stores
+only the 32-byte seed as the signature key. Other certificate key types return
+`UNSUPPORTED_ALGORITHM` instead of panicking.
+
 ## Specifications
 
 The ML-DSA-65 SubjectPublicKeyInfo specification is a trusted translation

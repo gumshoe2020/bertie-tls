@@ -41,6 +41,47 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo clippy --locked --all-targets -- -D warnings
 
+  openssl-interop:
+    # tests/openssl-interop.sh against a pinned OpenSSL built from source: P-256, RSA-PSS and
+    # ML-DSA-65 (which needs OpenSSL 3.5), with Bertie as client and as server.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      OPENSSL_VERSION: 3.5.9
+      # Published with the release: openssl-3.5.9.tar.gz.sha256.
+      OPENSSL_SHA256: 603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Restore the OpenSSL build
+        id: openssl-cache
+        uses: actions/cache@1bd1e32a3bdc45362d1e726936510720a7c30a57 # v4.2.0
+        with:
+          path: ${{ runner.temp }}/openssl
+          key: openssl-${{ runner.os }}-ubuntu-24.04-${{ env.OPENSSL_VERSION }}-${{ env.OPENSSL_SHA256 }}
+      - name: Build OpenSSL from the verified source tarball
+        if: steps.openssl-cache.outputs.cache-hit != 'true'
+        env:
+          PREFIX: ${{ runner.temp }}/openssl
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d)
+          cd "$work"
+          tarball="openssl-$OPENSSL_VERSION.tar.gz"
+          curl -fsSLO "https://github.com/openssl/openssl/releases/download/openssl-$OPENSSL_VERSION/$tarball"
+          echo "$OPENSSL_SHA256  $tarball" | sha256sum --check --strict
+          tar -xzf "$tarball"
+          cd "openssl-$OPENSSL_VERSION"
+          ./Configure --prefix="$PREFIX" --libdir=lib no-shared no-docs no-tests
+          make -j"$(nproc)"
+          make install_sw
+      - name: Run the interop script
+        env:
+          OPENSSL_CMD: ${{ runner.temp }}/openssl/bin/openssl
+        run: |
+          set -euo pipefail
+          "$OPENSSL_CMD" version | grep -F "OpenSSL $OPENSSL_VERSION "
+          tests/openssl-interop.sh
+
   deny:
     runs-on: ubuntu-latest
     timeout-minutes: 30

@@ -23,7 +23,11 @@ use hax_lib::{proverif, pv_constructor};
 
 #[allow(unused_imports)]
 use hax_lib::Abstraction;
+#[cfg(all(hax, feature = "mldsa65"))]
+use hax_lib::ToProp;
 
+#[cfg(feature = "mldsa65")]
+use crate::tls13utils::eq_slice;
 #[cfg(not(feature = "secret_integers"))]
 use crate::tls13utils::Declassify;
 use crate::{
@@ -51,6 +55,9 @@ pub(crate) const ASN1_INVALID_TAG: Asn1Error = 22u8;
 pub(crate) const ASN1_INVALID_CERTIFICATE: Asn1Error = 23u8;
 pub(crate) const ASN1_UNSUPPORTED_ALGORITHM: Asn1Error = 24u8;
 pub(crate) const ASN1_ERROR: Asn1Error = 25u8;
+/// The private key does not match its expanded form or the certificate.
+#[cfg(feature = "mldsa65")]
+pub(crate) const ASN1_KEY_MISMATCH: Asn1Error = 26u8;
 
 pub(crate) fn asn1_error<T>(err: Asn1Error) -> Result<T, Asn1Error> {
     // let bt = backtrace::Backtrace::new();
@@ -595,6 +602,56 @@ pub(crate) fn rsa_private_key(key: &Bytes) -> Result<Bytes, Asn1Error> {
     read_integer(key, offset)
 }
 
+/// Read an ML-DSA-65 private key from a PKCS#8 OneAsymmetricKey (RFC 5958 §2,
+/// RFC 9881 §6) and return the seed ξ and, for the `both` form, the expanded key.
+///
+/// Only version 0 without attributes or public key is accepted. With the RFC 9881
+/// sizes fixed, DER leaves one encoding for each form, so the whole file is
+/// compared against it. The `expandedKey` form and anything else is an error.
+#[cfg(feature = "mldsa65")]
+#[hax_lib::ensures(|result| match result {
+    Ok((seed, expanded)) => rfc9881_spki_spec::mldsa65_private_key_matches(key, &seed, &expanded),
+    Err(_) => true })]
+pub(crate) fn mldsa65_private_key(key: &Bytes) -> Result<(Bytes, Option<Bytes>), Asn1Error> {
+    if key.len() == 54 {
+        let header = key.slice_range(0..22).declassify();
+        if header[0..9] == [0x30, 0x34, 2, 1, 0, 0x30, 0x0b, 6, 9]
+            && header[9..18] == [0x60, 0x86, 0x48, 1, 0x65, 3, 4, 3, 0x12]
+            && header[18..22] == [4, 0x22, 0x80, 0x20]
+        {
+            #[cfg(hax)]
+            hax_lib::fstar!(
+                "let raw = key.Bertie_tls.Tls13utils.Byte_types._0._0 in
+                Seq.slice_slice raw 0 22 0 9;
+                Seq.slice_slice raw 0 22 9 18;
+                Seq.slice_slice raw 0 22 18 22;
+                Bertie_tls.Tls13cert.Rfc9881_spki_spec.mldsa65_seed_key_file raw"
+            );
+            return Ok((key.slice_range(22..54), None));
+        }
+    } else if key.len() == 4098 {
+        let header = key.slice_range(0..30).declassify();
+        let expanded_header = key.slice_range(62..66).declassify();
+        if header[0..11] == [0x30, 0x82, 0x0f, 0xfe, 2, 1, 0, 0x30, 0x0b, 6, 9]
+            && header[11..20] == [0x60, 0x86, 0x48, 1, 0x65, 3, 4, 3, 0x12]
+            && header[20..30] == [4, 0x82, 0x0f, 0xea, 0x30, 0x82, 0x0f, 0xe6, 4, 0x20]
+            && expanded_header[0..4] == [4, 0x82, 0x0f, 0xc0]
+        {
+            #[cfg(hax)]
+            hax_lib::fstar!(
+                "let raw = key.Bertie_tls.Tls13utils.Byte_types._0._0 in
+                Seq.slice_slice raw 0 30 0 11;
+                Seq.slice_slice raw 0 30 11 20;
+                Seq.slice_slice raw 0 30 20 30;
+                Seq.slice_slice raw 62 66 0 4;
+                Bertie_tls.Tls13cert.Rfc9881_spki_spec.mldsa65_both_key_file raw"
+            );
+            return Ok((key.slice_range(30..62), Some(key.slice_range(66..4098))));
+        }
+    }
+    asn1_error(ASN1_ERROR)
+}
+
 /// Get the public key from from a certificate.
 ///
 /// On input of a `certificate` and `spki`, return a [`PublicVerificationKey`]
@@ -643,6 +700,49 @@ pub(crate) fn cert_public_key(
             let pk = rsa_public_key(certificate, spki.1)?;
             Ok(PublicVerificationKey::Rsa(pk))
         }
+    }
+}
+
+/// Check the key pair regenerated from the seed, as (public key, expanded key),
+/// against the expanded key read from the file, if any (RFC 9881 §8.2), and
+/// against the public key of `certificate`.
+#[cfg(feature = "mldsa65")]
+#[hax_lib::ensures(|result| fstar!(r#"
+    match cert_public_key certificate spki with
+    | Core_models.Result.Result_Err e -> result == Core_models.Result.Result_Err e
+    | Core_models.Result.Result_Ok certificate_key ->
+      (match result with
+       | Core_models.Result.Result_Ok _ ->
+         (match certificate_key with
+          | Bertie_tls.Tls13crypto.Algorithm_types.PublicVerificationKey_MlDsa65 key ->
+            key.Bertie_tls.Tls13utils.Byte_types._0._0 ==
+              regenerated._1.Bertie_tls.Tls13utils.Byte_types._0._0
+          | _ -> False) /\
+         (match expanded with
+          | Core_models.Option.Option_Some expanded ->
+            expanded.Bertie_tls.Tls13utils.Byte_types._0._0 ==
+              regenerated._2.Bertie_tls.Tls13utils.Byte_types._0._0
+          | _ -> True)
+       | Core_models.Result.Result_Err e -> e == v_ASN1_KEY_MISMATCH)"#))]
+pub(crate) fn check_mldsa65_key_pair(
+    expanded: &Option<Bytes>,
+    regenerated: &(Bytes, Bytes),
+    certificate: &Bytes,
+    spki: &Spki,
+) -> Result<(), Asn1Error> {
+    let certificate_key = cert_public_key(certificate, spki)?;
+    let expanded_matches = match expanded {
+        Some(expanded) => eq_slice(expanded.as_raw(), regenerated.1.as_raw()),
+        None => true,
+    };
+    let certificate_matches = match certificate_key {
+        PublicVerificationKey::MlDsa65(key) => eq_slice(key.as_raw(), regenerated.0.as_raw()),
+        _ => false,
+    };
+    if expanded_matches && certificate_matches {
+        Ok(())
+    } else {
+        asn1_error(ASN1_KEY_MISMATCH)
     }
 }
 
@@ -762,6 +862,77 @@ mod unit_test {
             parse_fully(&cert);
             cert[i] ^= 0xff;
         }
+    }
+
+    #[cfg(feature = "mldsa65")]
+    #[test]
+    fn mldsa65_private_keys_follow_the_spec() {
+        use super::rfc9881_spki_spec::{read_mldsa65_private_key, tests::*};
+        let (seed, expanded) = mldsa65_private_key(&SEED_KEY.into()).unwrap();
+        assert_eq!((seed.declassify(), expanded), (SEED.to_vec(), None));
+        let (seed, expanded) = mldsa65_private_key(&BOTH_KEY.into()).unwrap();
+        assert_eq!(seed.declassify(), SEED);
+        assert_eq!(expanded.unwrap().declassify(), BOTH_KEY[66..]);
+        for bad in private_key_deviations() {
+            assert_eq!(mldsa65_private_key(&bad.as_slice().into()), Err(ASN1_ERROR));
+        }
+        // Every truncation and single-octet change gives the spec's answer, never a panic.
+        for key in [SEED_KEY, BOTH_KEY] {
+            let mut cases: std::vec::Vec<std::vec::Vec<u8>> =
+                (0..key.len()).map(|end| key[..end].to_vec()).collect();
+            for i in 0..key.len() {
+                let mut changed = key.to_vec();
+                changed[i] ^= 0x01;
+                cases.push(changed);
+            }
+            for case in cases {
+                let parsed = mldsa65_private_key(&case.as_slice().into())
+                    .ok()
+                    .map(|(seed, expanded)| (seed.declassify(), expanded.map(|e| e.declassify())));
+                assert_eq!(parsed, read_mldsa65_private_key(&case));
+            }
+        }
+    }
+
+    #[cfg(feature = "mldsa65")]
+    #[test]
+    fn mldsa65_key_pair_check() {
+        use super::rfc9881_spki_spec::tests::{CERT, KEY};
+        let cert: Bytes = CERT.into();
+        let spki = verification_key_from_cert(&cert).unwrap();
+        let public: Bytes = KEY.into();
+        let expanded: Bytes = [4u8, 5].into();
+        let other: Bytes = [9u8].into();
+        let regenerated = (public.clone(), expanded.clone());
+        for file in [None, Some(expanded.clone())] {
+            assert_eq!(
+                check_mldsa65_key_pair(&file, &regenerated, &cert, &spki),
+                Ok(())
+            );
+        }
+        let wrong_expanded = Some(other.clone());
+        assert_eq!(
+            check_mldsa65_key_pair(&wrong_expanded, &regenerated, &cert, &spki),
+            Err(ASN1_KEY_MISMATCH)
+        );
+        let wrong_public = (other.clone(), expanded.clone());
+        assert_eq!(
+            check_mldsa65_key_pair(&None, &wrong_public, &cert, &spki),
+            Err(ASN1_KEY_MISMATCH)
+        );
+        // An ECDSA certificate never matches an ML-DSA-65 key pair.
+        let ecdsa: Bytes = CLOUDFLARE_COM_DER.into();
+        let ecdsa_spki = verification_key_from_cert(&ecdsa).unwrap();
+        assert_eq!(
+            check_mldsa65_key_pair(&None, &regenerated, &ecdsa, &ecdsa_spki),
+            Err(ASN1_KEY_MISMATCH)
+        );
+        // A certificate whose key can't be read gives the parser's error.
+        let truncated = (SignatureScheme::MlDsa65, CertificateKey(152, 1973));
+        assert_eq!(
+            check_mldsa65_key_pair(&None, &regenerated, &cert, &truncated),
+            Err(ASN1_INVALID_CERTIFICATE)
+        );
     }
 
     /// Parse `input` fully; malformed input must give an error, never a panic.
