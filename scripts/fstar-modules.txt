@@ -2,6 +2,7 @@ fresh/Bertie_tls.Der.fst
 fresh/Bertie_tls.Server.Server_db.fst
 fresh/Bertie_tls.Server.fst
 fresh/Bertie_tls.Tls13api.fst
+fresh/Bertie_tls.Tls13cert.Rfc9881_spki_spec.fst
 fresh/Bertie_tls.Tls13cert.fst
 fresh/Bertie_tls.Tls13crypto.Algorithm_types.fst
 fresh/Bertie_tls.Tls13crypto.fst

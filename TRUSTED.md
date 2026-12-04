@@ -172,6 +172,12 @@ code rather than as an assumed instance. Nothing in this module is listed as tru
 
 ## Specifications
 
+The ML-DSA-65 SubjectPublicKeyInfo specification is a trusted translation
+of RFC 5280 §4.1.2.7, RFC 9881 §§2 and 4, and the DER length rules in
+X.690 §§8.1.3 and 10.1. The audit compares both Appendix C examples
+with the printed public key and checks parameters, unused bits, key
+length, minimal length encoding, trailing data and the adjacent ML-DSA OIDs.
+
 `src/tls13keyscheduler/rfc8446_spec.rs` is an executable specification, compiled
 only for the sha256-gated RFC 8448 test or `cfg(hax)`. It covers RFC 8446 §7.1
 (full handshake, (EC)DHE, no PSK/0-RTT), §7.3 write keys/IVs and §4.4.4 Finished keys.
