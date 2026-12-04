@@ -17,10 +17,15 @@ use crate::{
     tls13keyscheduler::key_schedule::*,
     tls13utils::{
         AppData, Bytes, INVALID_COMPRESSION_LIST, MISSING_KEY_SHARE, PARSE_FAILED,
-        PROTOCOL_VERSION_ALERT,
+        PROTOCOL_VERSION_ALERT, UNSUPPORTED_ALGORITHM,
     },
     Server,
 };
+
+#[cfg(feature = "mldsa65")]
+use crate::tls13cert::{check_mldsa65_key_pair, mldsa65_private_key};
+#[cfg(feature = "mldsa65")]
+use libcrux_ml_dsa::ml_dsa_65::generate_key_pair;
 
 use super::bertie_stream::{read_record, BertieError, BertieStream, TlsStream};
 
@@ -318,7 +323,16 @@ pub fn init_db(host: &str, key_file: &str, cert_file: &str) -> Result<ServerDB, 
             // Read the private exponent (d) from the key.
             rsa_private_key(&Bytes::from(signature_key))?.declassify()
         }
-        _ => unreachable!("Unsupported signature scheme {:?}", spki.0),
+        #[cfg(feature = "mldsa65")]
+        SignatureScheme::MlDsa65 => {
+            // RFC 9881 §6; the checks are in `check_mldsa65_key_pair`.
+            let (seed, expanded) = mldsa65_private_key(&Bytes::from(signature_key))?;
+            let keys = generate_key_pair(seed.declassify_array()?);
+            let (pk, sk) = (keys.verification_key.as_ref(), keys.signing_key.as_ref());
+            check_mldsa65_key_pair(&expanded, &(pk.into(), sk.into()), &cert, &spki)?;
+            seed.declassify()
+        }
+        _ => return Err(UNSUPPORTED_ALGORITHM.into()),
     };
     if raw_key.is_empty() {
         // We weren't able to read the key.
@@ -394,6 +408,127 @@ mod tests {
         let result = server.connect(&mut rand::rng());
         drop(server);
         (result, peer.join().unwrap())
+    }
+
+    /// Write `bytes` to a fresh file under the system temporary directory.
+    #[cfg(feature = "mldsa65")]
+    fn temp_file(name: &str, bytes: &[u8]) -> String {
+        let path = std::env::temp_dir().join(format!("bertie-{}-{name}", std::process::id()));
+        std::fs::write(&path, bytes).unwrap();
+        path.to_str().unwrap().into()
+    }
+
+    #[cfg(feature = "mldsa65")]
+    mod mldsa65 {
+        use super::*;
+        use crate::{
+            stream::init_db,
+            tls13cert::{ASN1_ERROR, ASN1_KEY_MISMATCH},
+        };
+
+        const RFC9881: &str = "mldsa65-rfc9881";
+        const SEED_KEY: &[u8] = include_bytes!("../../tests/assets/mldsa65-rfc9881/seed.der");
+        const BOTH_KEY: &[u8] = include_bytes!("../../tests/assets/mldsa65-rfc9881/both.der");
+        const CERT: &[u8] = include_bytes!("../../tests/assets/mldsa65-rfc9881/certificate.bin");
+        const SEED: &[u8] = include_bytes!("../../tests/assets/mldsa65-rfc9881/seed.bin");
+        /// Where the SubjectPublicKeyInfo starts in the C.3 certificate.
+        const SPKI_OFFSET: usize = 152;
+
+        fn rfc9881(name: &str) -> String {
+            asset(&format!("{RFC9881}/{name}"))
+        }
+
+        /// The TLS error `init_db` gives for `key` with the RFC 9881 C.3 certificate.
+        fn load_error(name: &str, key: &[u8]) -> u8 {
+            match init_db(
+                "localhost",
+                &temp_file(name, key),
+                &rfc9881("certificate.bin"),
+            ) {
+                Err(BertieError::TLS(code)) => code,
+                Err(other) => panic!("{name}: expected a TLS error, got {other:?}"),
+                Ok(_) => panic!("{name}: the key was accepted"),
+            }
+        }
+
+        #[test]
+        fn rfc9881_seed_and_both_forms_load() {
+            for key in ["seed.der", "both.der"] {
+                let db = init_db("localhost", &rfc9881(key), &rfc9881("certificate.bin")).unwrap();
+                assert_eq!(db.sk.declassify(), SEED, "{key}");
+                assert_eq!(db.cert.declassify(), CERT);
+            }
+        }
+
+        #[test]
+        fn malformed_and_unsupported_keys_are_rejected() {
+            // C.4 holds ML-DSA-44 keys, which an ML-DSA-65 certificate never accepts.
+            for key in ["c4-1.der", "c4-2.der", "c4-3.der", "expanded.der"] {
+                let bytes = std::fs::read(rfc9881(key)).unwrap();
+                assert_eq!(load_error(key, &bytes), ASN1_ERROR, "{key}");
+            }
+        }
+
+        #[test]
+        fn inconsistent_and_mismatched_keys_are_rejected() {
+            // RFC 9881 §8.2: an expandedKey that the seed does not regenerate.
+            let mut inconsistent = BOTH_KEY.to_vec();
+            inconsistent[100] ^= 1;
+            assert_eq!(
+                load_error("inconsistent.der", &inconsistent),
+                ASN1_KEY_MISMATCH
+            );
+            // A seed whose public key is not the certificate's.
+            let mut other_seed = SEED_KEY.to_vec();
+            other_seed[53] ^= 1;
+            assert_eq!(load_error("other-seed.der", &other_seed), ASN1_KEY_MISMATCH);
+        }
+
+        #[test]
+        fn unsupported_certificate_key_type_is_an_error() {
+            // id-ml-dsa-44 in place of id-ml-dsa-65, in the last OID octet of the SPKI.
+            let mut cert = CERT.to_vec();
+            assert_eq!(cert[SPKI_OFFSET + 16], 0x12);
+            cert[SPKI_OFFSET + 16] = 0x11;
+            let cert = temp_file("mldsa44-cert.der", &cert);
+            let result = init_db("localhost", &rfc9881("seed.der"), &cert);
+            assert!(matches!(result, Err(BertieError::TLS(ASN1_ERROR))));
+        }
+
+        #[test]
+        fn truncated_and_corrupted_key_files_do_not_panic() {
+            for key in [SEED_KEY, BOTH_KEY] {
+                for end in 0..key.len() {
+                    let _ = init_db(
+                        "localhost",
+                        &temp_file("truncated.der", &key[..end]),
+                        &rfc9881("certificate.bin"),
+                    );
+                }
+                let mut changed = key.to_vec();
+                for i in 0..changed.len() {
+                    changed[i] ^= 0xff;
+                    let _ = init_db(
+                        "localhost",
+                        &temp_file("changed.der", &changed),
+                        &rfc9881("certificate.bin"),
+                    );
+                    changed[i] ^= 0xff;
+                }
+            }
+        }
+    }
+
+    /// Without the `mldsa65` feature an ML-DSA certificate is an unsupported key type.
+    #[cfg(not(feature = "mldsa65"))]
+    #[test]
+    fn mldsa65_certificate_without_the_feature_is_an_error() {
+        let result = crate::stream::init_db(
+            "localhost",
+            &asset("mldsa65-rfc9881/seed.der"),
+            &asset("mldsa65-rfc9881/certificate.bin"),
+        );
+        assert!(matches!(result, Err(BertieError::TLS(_))));
     }
 
     #[test]
