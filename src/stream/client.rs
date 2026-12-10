@@ -246,32 +246,42 @@ impl BertieStream<ClientState<TcpStream>> {
 
 #[cfg(test)]
 mod tests {
-    use rand::{self, rng};
-
-    use crate::tls13crypto::SHA256_Chacha20Poly1305_EcdsaSecp256r1Sha256_X25519;
-
     use super::*;
-    use std::{format, string::String};
+    use crate::tls13crypto::SHA256_Chacha20Poly1305_EcdsaSecp256r1Sha256_X25519;
+    use std::{net::TcpListener, thread, time::Duration};
 
     #[test]
     fn client() {
-        let host = "google.com";
-        let port = 443;
-        let mut stream = BertieStream::client(
-            host,
-            port,
-            SHA256_Chacha20Poly1305_EcdsaSecp256r1Sha256_X25519,
-            &mut rng(),
-        )
-        .expect("Error connecting to server");
+        let suite = SHA256_Chacha20Poly1305_EcdsaSecp256r1Sha256_X25519;
+        let timeout = Duration::from_secs(5);
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let addr = listener.local_addr().unwrap();
+        let socket = TcpStream::connect_timeout(&addr, timeout).unwrap();
+        socket.set_read_timeout(Some(timeout)).unwrap();
 
-        // Send HTTP GET
-        let request = format!("GET / HTTP/1.1\r\nHost: {}\r\n\r\n", host);
-        stream
-            .write(request.as_bytes())
-            .expect("Error writing to Bertie stream");
-        let response = stream.read().unwrap();
-        let response_string = String::from_utf8_lossy(&response);
-        eprintln!("{response_string:}");
+        thread::scope(|scope| {
+            let peer = scope.spawn(move || {
+                let (socket, _) = listener.accept().unwrap();
+                socket.set_read_timeout(Some(timeout)).unwrap();
+                let mut server = BertieStream::server(
+                    "localhost",
+                    addr.port(),
+                    socket,
+                    suite,
+                    concat!(env!("CARGO_MANIFEST_DIR"), "/tests/assets/p256_cert.der"),
+                    concat!(env!("CARGO_MANIFEST_DIR"), "/tests/assets/p256_key.der"),
+                )
+                .unwrap();
+                server.connect(&mut rand::rng()).unwrap();
+                assert_eq!(server.read().unwrap(), b"ping");
+                server.write(b"pong").unwrap();
+            });
+
+            let mut client = BertieStream::open_with_stream("localhost", suite, socket).unwrap();
+            client.start(&mut rand::rng()).unwrap();
+            client.write(b"ping").unwrap();
+            assert_eq!(client.read().unwrap(), b"pong");
+            peer.join().unwrap();
+        });
     }
 }
